@@ -289,7 +289,6 @@ def test_the_view_says_when_the_branches_are_no_longer_those_seen(tmp_path, app)
 
 
 def test_the_button_of_the_view_is_in_the_top_bar(tmp_path, app, monkeypatch):
-    from PySide6.QtWidgets import QToolBar
 
     from arcadia_tool.ui import main_window as mw
 
@@ -298,7 +297,7 @@ def test_the_button_of_the_view_is_in_the_top_bar(tmp_path, app, monkeypatch):
     assert not window.overview_action.isEnabled()
     window._set_project(p)
     assert window.overview_action.isEnabled()
-    assert window.overview_action in window.findChild(QToolBar).actions()
+    assert window.overview_action in window.toolbar_rows.actions()
 
     class Setup:
         overview = view(p)

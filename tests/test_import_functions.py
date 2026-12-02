@@ -285,3 +285,25 @@ def test_the_id_of_the_catalogue_of_earlier_versions_is_no_longer_kept(tmp_path)
     again = reopened.model.get(imported.uuid)
     assert "catalogue_id" not in again.values and again.get("imported") is True
     assert not reopened.model.get(manual.uuid).get("imported")
+
+
+def test_a_point_written_as_atlas_writes_it_stays_a_point(app, tmp_path):
+    """«3.4.1.2 b)» alone (as ATLAS writes a function allocated to a point): the point; with its clause in the row too,
+    or written with other list items («3.4.1.2 b) f)»): the clause, as before."""
+    from arcadia_tool.ui.import_functions import FOUND, SUB_ITEM, ImportFunctionsDialog
+
+    p, d1, items, existing = project(tmp_path)
+    point = next(e for e in p.model.of_kind("requirement") if e.get("id") == "3.4.1.2 b)")
+    rows = [["SF-DF01-01", "Gestire comandi di frenatura", "3.4.1.2 b)", None, None, None],
+            ["SF-DF01-02", "Proteggere dal Roll Away", "3.4.1.2; 3.4.1.2 b)", None, None, None],
+            ["SF-DF01-03", "Determinare il modo", "3.4.1.2 b) f)", None, None, None]]
+    dialog = ImportFunctionsDialog(p, workbook(tmp_path / "sa2.xlsx", rows))
+    alone, with_clause, items_after = dialog.planned[:3]
+    assert [(o, w, i.uuid) for o, w, i in alone.clauses] == [(FOUND, "3.4.1.2 b)", point.uuid)]
+    assert [i.uuid for i in alone.wanted] == [point.uuid]
+    assert [i.get("id") for i in with_clause.wanted] == ["3.4.1.2"]
+    assert [o for o, _w, _i in with_clause.clauses] == [FOUND, SUB_ITEM]
+    assert [i.get("id") for i in items_after.wanted] == ["3.4.1.2"]
+    dialog.import_functions()
+    created = {f.get("name"): f for f in dialog.created}
+    assert created["Gestire comandi di frenatura"].get("sections") == [point.uuid]

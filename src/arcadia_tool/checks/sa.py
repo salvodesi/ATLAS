@@ -742,10 +742,10 @@ def sa3_register_vs_functions(ctx):
         if item is None:
             continue
         for f in _record_functions(r, ctx):
-            if not ctx.traces(f, item):
+            if not ctx.touches(f, item):
                 where = "primary_functions" if f.uuid in _primaries(r) else "secondary_functions"
-                yield issue(r, f"{ctx.label(f)} è nel registro ma non traccia la voce {item.get('id')} né la sua "
-                               "sezione.", [f, item], field=where)
+                yield issue(r, f"{ctx.label(f)} è nel registro ma non traccia la voce {item.get('id')}, né la sua "
+                               "sezione né un suo punto.", [f, item], field=where)
         listed = {f.uuid for f in _record_functions(r, ctx)}
         for f in ctx.functions_tracing.get(item.uuid, []):
             if f.kind == "system_function" and f.uuid not in listed:
@@ -1030,7 +1030,7 @@ def sa5_clauses(ctx):
             continue
         for uuid in fe.get("clauses") or []:
             item = ctx.get(uuid)
-            if item is not None and not any(ctx.traces(e, item) for e in ends):
+            if item is not None and not any(ctx.touches(e, item) for e in ends):
                 yield issue(fe, f"La clausola {item.get('id')} non è tracciata né dal produttore né dall'utilizzatore.",
                             [item, *ends])
 
@@ -1290,7 +1290,7 @@ def sa7_step_traced(ctx):
             if function is None:
                 continue
             for item in ctx.requirements_in_text(row.get("srs")):
-                if not ctx.traces(function, item):
+                if not ctx.touches(function, item):
                     yield issue(c, f"Passo {n}: {item.get('id')} non è tracciata da {ctx.label(function)}.",
                                 [item, function])
 

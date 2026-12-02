@@ -91,7 +91,7 @@ def test_only_the_design_authority_sees_it_and_the_branches_are_integrated_one_a
     window.user = ANNA
     window._refresh_state()
     assert window.propagate_action.isVisible() and window.propagate_action.isEnabled()
-    toolbar = [a.text() for a in window.findChild(mw.QToolBar).actions()]
+    toolbar = [a.text() for a in window.toolbar_rows.actions()]
     assert toolbar.index("Propaga…") == toolbar.index("Pubblica…") + 1  # right after «Pubblica»
 
     integrated, summary, asked = [], [], []

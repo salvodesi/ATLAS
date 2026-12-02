@@ -164,7 +164,6 @@ def test_an_element_changed_in_another_way_is_not_put_back(tmp_path):
 
 
 def test_the_window_lists_the_changes_and_puts_them_back_one_at_a_time(app, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QToolBar
 
     from arcadia_tool.ui import main_window as mw
     from arcadia_tool.ui.local_changes import LocalChangesDialog
@@ -172,7 +171,7 @@ def test_the_window_lists_the_changes_and_puts_them_back_one_at_a_time(app, tmp_
     p = published(tmp_path)
     window = mw.MainWindow()
     window._set_project(p)
-    actions = window.findChild(QToolBar).actions()
+    actions = window.toolbar_rows.actions()
     assert actions.index(window.local_changes_action) == actions.index(window.history_action) - 1
     assert window.local_changes_action.shortcut().toString() == "Ctrl+Alt+Z"
     radio = p.new_element("domain", name="Radio")

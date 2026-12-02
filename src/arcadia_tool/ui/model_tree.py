@@ -1,8 +1,10 @@
 """Left panel, in two tabs: «Modello», the navigator phase → element kind → elements (nested when a kind has a
 parent of the same kind), and «Viste grafiche», the graphic views of the SA grouped by type. The tabs are chosen
 from the bar of icons at its left (ui.activity_bar), which also closes and opens the panel."""
+import math
+
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainterPath, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox,
                                QPushButton, QStackedWidget, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
                                QTabBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -56,6 +58,9 @@ def section_badge(model, element):
     return " · ".join(t for t in (domain.get("id"), domain.get("name")) if t) or model.label(domain)
 
 
+BADGE_PADDING = 14  # left and right of the text of a badge
+
+
 class BadgeDelegate(QStyledItemDelegate):
     """The rows with a badge (BADGE_ROLE) draw it right after their text, which is shortened to leave it room."""
 
@@ -76,15 +81,20 @@ class BadgeDelegate(QStyledItemDelegate):
         small = QFont(opt.font)
         small.setPointSizeF(max(opt.font.pointSizeF() - 1.5, 7))
         small.setWeight(QFont.DemiBold)
-        badge_metrics = type(metrics)(small)
+        badge_metrics = QFontMetricsF(small)
+
+        def needed(text):
+            """The width of a badge with the text: measured to the fraction of a pixel and rounded up (rounded to
+            the nearest pixel, a text a fraction wider than its room would be shortened: «DF…»)."""
+            return math.ceil(badge_metrics.horizontalAdvance(text)) + BADGE_PADDING + 1
+
         # The title first: the badge takes at most 40% of the row, its name shortened, at least the code (DF10).
         code = badge.split(" · ")[0]
-        limit = max(int(rect.width() * 0.4), badge_metrics.horizontalAdvance(code) + 14)
-        badge_width = min(badge_metrics.horizontalAdvance(badge) + 14, limit)
-        if badge_width < badge_metrics.horizontalAdvance(badge) + 14 and \
-                badge_width < badge_metrics.horizontalAdvance(f"{code} · …") + 14:
+        limit = max(int(rect.width() * 0.4), needed(code))
+        badge_width = min(needed(badge), limit)
+        if badge_width < needed(badge) and badge_width < needed(f"{code} · …"):
             badge = code  # no room for any of the name
-            badge_width = badge_metrics.horizontalAdvance(code) + 14
+            badge_width = needed(code)
         shown = metrics.elidedText(text, Qt.ElideRight, max(rect.width() - badge_width - 8, 24))
         painter.save()
         painter.setFont(opt.font)
@@ -102,8 +112,10 @@ class BadgeDelegate(QStyledItemDelegate):
             painter.drawPath(path)
             painter.setPen(QColor(ACCENT))
             painter.setFont(small)
-            painter.drawText(box.adjusted(7, 0, -7, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                             badge_metrics.elidedText(badge, Qt.ElideRight, int(box.width()) - 14))
+            room = box.width() - BADGE_PADDING
+            shown_badge = badge if needed(badge) <= box.width() else badge_metrics.elidedText(badge, Qt.ElideRight,
+                                                                                               room)
+            painter.drawText(box.adjusted(BADGE_PADDING / 2, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, shown_badge)
         painter.restore()
 UNREAD_ROLE = Qt.UserRole + 20  # an ADR or a CQ with something to look at (its dot)
 _DOTS = {}

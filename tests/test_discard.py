@@ -64,7 +64,7 @@ def test_the_window_shows_what_is_lost(app, tmp_path):
 def test_the_button_appears_only_with_local_changes(app, tmp_path):
     p = published(tmp_path)
     window = window_on(p)
-    actions = window.findChild(mw.QToolBar).actions()
+    actions = window.toolbar_rows.actions()
     assert actions.index(window.discard_action) == actions.index(window.save_action) - 1  # before «Salva»
     settle(window)
     assert not window.discard_action.isVisible()

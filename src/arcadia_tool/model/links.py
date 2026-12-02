@@ -146,7 +146,7 @@ TRACED_FIELD = {"system_function": "sections", "logical_function": "detail_requi
 
 def _functions_trace_record_item(model, record, previous, changed):
     """The functions of the record trace its item: added to their SRS items unless they already trace it,
-    directly or through one of its parents."""
+    directly or through one of its parents, or trace a part of it (a point of the clause: 3.4.1.2 a))."""
     item = model.get(record.get("requirement"))
     if item is None:
         return
@@ -156,8 +156,11 @@ def _functions_trace_record_item(model, record, previous, changed):
             continue
         field = TRACED_FIELD[function.kind]
         traced = list(function.get(field) or [])
-        if item.uuid not in traced and not any(a in traced for a in _ancestors(model, item)):
-            _set(function, field, traced + [item.uuid], changed)
+        if item.uuid in traced or any(a in traced for a in _ancestors(model, item)):
+            continue
+        if any(item.uuid in _ancestors(model, model.get(u)) for u in traced if model.get(u) is not None):
+            continue  # a point of the item: the function realizes that part of it, not the whole item
+        _set(function, field, traced + [item.uuid], changed)
 
 
 # --- values taken from another sheet -------------------------------------------------------------------

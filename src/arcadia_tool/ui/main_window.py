@@ -4,7 +4,7 @@ from PySide6.QtCore import QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QMessageBox,
-                               QPushButton, QSplitter, QStackedWidget, QToolBar, QVBoxLayout, QWidget,
+                               QPushButton, QSplitter, QStackedWidget, QVBoxLayout, QWidget, QWidgetAction,
                                QDialog)
 
 from arcadia_tool import APP_NAME, __version__
@@ -41,6 +41,7 @@ from arcadia_tool.ui.srs_edit_mode import SrsEditMode
 from arcadia_tool.ui.srs_reader import SrsReader, SrsReaderWindow
 from arcadia_tool.ui.start_page import StartPage
 from arcadia_tool.ui.tab_bar import TabWidget
+from arcadia_tool.ui.tool_bar import ToolBarRows, separator
 from arcadia_tool.ui.theme import ACCENT, CHANGE_COLORS, MUTED, TEXT, icon, kind_icon
 from arcadia_tool.ui.branches import BranchesDialog
 from arcadia_tool.ui.overview import OverviewSetup, OverviewWindow
@@ -324,13 +325,6 @@ class MainWindow(QMainWindow):
             "Notifiche", "mdi6.bell-outline", self.open_notifications, None,
             "Le ADR di altri team che riguardano i domini del tuo team e i messaggi delle loro discussioni")
 
-        bar = QToolBar("Principale", movable=False)
-        bar.setIconSize(QSize(18, 18))
-        bar.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        for a in (self.new_action, self.open_action, self.discard_action, self.save_action, self.close_action):
-            bar.addAction(a)
-        bar.addSeparator()  # «Importa SRS…» is in the menu of «Voci SRS» in the tree (and in File)
-        bar.addAction(self.check_action)
         # The profile of checks «Verifica modello» runs (the profiles are in the settings of the checks).
         self.profile_combo = QComboBox()
         self.profile_combo.setToolTip("Profilo di verifiche eseguito da «Verifica modello» (salvato nel progetto e "
@@ -338,15 +332,16 @@ class MainWindow(QMainWindow):
         self.profile_combo.setMinimumContentsLength(12)
         self.profile_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.profile_combo.currentTextChanged.connect(self._profile_chosen)
-        self.profile_action = bar.addWidget(self.profile_combo)
-        bar.addAction(self.check_settings_action)
-        bar.addSeparator()
-        for a in (self.local_changes_action, self.history_action, self.overview_action, self.branches_action,
-                  self.receive_action, self.compare_action, self.publish_action, self.propagate_action):
-            bar.addAction(a)
-        bar.addSeparator()
-        bar.addAction(self.notifications_action)
-        self.addToolBar(bar)
+        self.profile_action = QWidgetAction(self)
+        self.profile_action.setDefaultWidget(self.profile_combo)
+        # One toolbar, always with the text of its buttons: those that do not fit the width of the window go on to
+        # a second row (and a third…). «Importa SRS…» is in the menu of «Voci SRS» in the tree (and in File).
+        self.toolbar_rows = ToolBarRows(self, (
+            self.new_action, self.open_action, self.discard_action, self.save_action, self.close_action, separator(self),
+            self.check_action, self.profile_action, self.check_settings_action, separator(self),
+            self.local_changes_action, self.history_action, self.overview_action, self.branches_action,
+            self.receive_action, self.compare_action, self.publish_action, self.propagate_action, separator(self),
+            self.notifications_action))
 
         file_menu = self.menuBar().addMenu("&File")
         file_menu.addAction(self.new_action)

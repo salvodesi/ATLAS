@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QHeaderV
                                QTreeWidgetItemIterator, QVBoxLayout)
 
 from arcadia_tool.model.coverage import derivable
-from arcadia_tool.model.schema import ADR_ALLOCATION, ADR_SECTION, SCOPE_CLAUSES, SCOPE_SECTION
+from arcadia_tool.model.schema import ADR_ALLOCATION, ADR_SECTION, SCOPE_CLAUSES, SCOPE_SECTION, SECTION_TYPES
 from arcadia_tool.ui.busy import save_project
 from arcadia_tool.ui.element_editor import load_pixmap
 from arcadia_tool.ui.srs_reader import CATEGORIES, CATEGORY_COLORS, NO_CATEGORY, chapter_of, document_order
@@ -22,8 +22,9 @@ from arcadia_tool.ui.theme import ACCENT, ACCENT_SOFT, BORDER, MUTED, SURFACE, T
 TAB_BG = "#E4E9F0"  # tabs not selected: a little darker than the dialog background
 VIEWER_IMAGE_WIDTH = 760  # fits the viewer with the indentation of the list items
 
-# Sections have three numbers (3.4.1), clauses more (3.4.1.3); chapters (3.4) only group them. List items,
-# table rows and figures («Voce») are traced through their clause.
+# Sections have three numbers (3.4.1), clauses more (3.4.1.3); chapters (3.4) only group them. A heading of four
+# numbers or more over clauses («Titolo», 3.4.2.2) is a sub-section: chosen as the sections (SECTION_TYPES). List
+# items, table rows and figures («Voce») are traced through their clause.
 TRACEABLE = ("Sezione", "Titolo", "Requisito")
 SHOWN = ("Capitolo",) + TRACEABLE
 POINT = "Voce"  # a point of a clause: chosen on its own by the ADR of reallocation, exclusion, sharing, not mapped
@@ -69,13 +70,13 @@ def ceded_items(model, domain):
 def domain_clauses(model, domain):
     """All the clauses of which the domain is principal, in specification order: those of its principal sections
     (not ceded, not excluded) and those received by a reallocation; the points of a clause only when they have the
-    domain of their own (received on their own)."""
+    domain of their own (received on their own). Not the sub-sections (3.4.2.2): they group clauses."""
     from arcadia_tool.model.adr import item_domains, principal_of
 
     found = []
     for e in document_order(model):
         kind = e.get("item_type")
-        if kind not in ("Titolo", "Requisito") and not (kind == "Voce" and e.get("primary_domain") == domain.uuid):
+        if kind != "Requisito" and not (kind == "Voce" and e.get("primary_domain") == domain.uuid):
             continue
         if principal_of(model, e) == domain.uuid and domain.uuid in item_domains(model, e):
             found.append(e)
@@ -617,7 +618,7 @@ class _TraceDialog(QDialog):
             e = model.get(item.data(0, UUID_ROLE))
             match = not filtered
             if filtered:
-                match = e.get("item_type") == "Sezione" if sections_only else e.uuid in self.state
+                match = e.get("item_type") in SECTION_TYPES if sections_only else e.uuid in self.state
                 match = match and (not only_derived or e.kind == "derived_requirement")
                 if by_category and e.kind == "requirement":
                     match = match and not wanted.isdisjoint(e.get("category") or (NO_CATEGORY,))
@@ -791,9 +792,10 @@ class TraceParentDialog(_TraceDialog):
     FIELD = "parent"  # the reference set by the window
     COLUMNS = ((PARENT, "Voce madre"),)
     OWNER_HEADER = ""
-    CHOOSABLE = ("Titolo", "Requisito")  # not the sections (see coverage.derivable)
+    CHOOSABLE = ("Requisito",)  # not the sections and sub-sections (see coverage.derivable)
     HINT = ("Spunta la clausola (es. 3.4.1.3) o la sottoclausola da cui il requisito è derivato: una sola, "
-            "spuntarne un'altra sposta la scelta; le sezioni (es. 3.4.1) non sono derivabili. Per un punto di elenco "
+            "spuntarne un'altra sposta la scelta; le sezioni (es. 3.4.1) e le sotto-sezioni (es. 3.4.2.2) non sono "
+            "derivabili. Per un punto di elenco "
             "o una riga di tabella, deriva dalla sua riga nel catalogo Voci SRS. Doppio clic su una riga per "
             "leggerne il testo completo.")
     REPLACE_TITLE = REPLACE_TEXT = ""
@@ -937,12 +939,13 @@ class TraceItemsDialog(_TraceDialog):
 
 
 class TraceSectionsDialog(TraceItemsDialog):
-    """Only the sections (three numbers, e.g. 3.4.1), with ticks: e.g. those allocated to a new domain."""
-    CHOOSABLE = ("Sezione",)
+    """Only the sections (e.g. 3.4.1) and sub-sections (e.g. 3.4.2.2), with ticks: e.g. those allocated to a new
+    domain."""
+    CHOOSABLE = SECTION_TYPES
 
     def hint(self, label):
-        return (f"Spunta le sezioni (tre numeri, es. 3.4.1) di «{label}»: quante servono, un clic sulla spunta la "
-                "toglie. Doppio clic su una riga per leggerne il testo completo.")
+        return (f"Spunta le sezioni (es. 3.4.1) e le sotto-sezioni (es. 3.4.2.2) di «{label}»: quante servono, un clic "
+                "sulla spunta la toglie. Doppio clic su una riga per leggerne il testo completo.")
 
     def count_text(self):
         n = len(self.chosen(PARENT))
@@ -1006,23 +1009,24 @@ class TraceReallocItemsDialog(_TeamFilter, TraceItemsDialog):
         # What the reallocation moves (its «Oggetto»): one whole section, or clauses and their points.
         self.scope = owner.get("realloc_scope") if owner.get("adr_type") == ADR_SECTION else None
         if self.scope == SCOPE_SECTION:
-            self.CHOOSABLE, self.POINTS = ("Sezione",), False
+            self.CHOOSABLE, self.POINTS = SECTION_TYPES, False
         elif self.scope == SCOPE_CLAUSES:
-            self.CHOOSABLE = ("Titolo", "Requisito", POINT)
+            self.CHOOSABLE = ("Requisito", POINT)
         super().__init__(project, owner, field, parent)
         self._add_team_filter(project)
 
     def hint(self, label):
         if self.scope == SCOPE_SECTION:
-            return ("Spunta la sezione (tre numeri, es. 3.4.1) da riallocare: una sola, spuntarne un'altra sposta la "
-                    "scelta. Passa al dominio proposto con tutte le sue clausole; quelle con un dominio proprio, per "
+            return ("Spunta la sezione (es. 3.4.1) o la sotto-sezione (es. 3.4.2.2) da riallocare: una sola, "
+                    "spuntarne un'altra sposta la scelta. Passa al dominio proposto con tutte le sue clausole; quelle con un dominio proprio, per "
                     "una decisione precedente, restano dove sono. Doppio clic su una riga per leggerne il testo "
                     "completo.")
         if self.scope == SCOPE_CLAUSES:
             return ("Spunta le clausole (es. 3.4.1.3) da riallocare: una o più, purché della stessa sezione; per "
                     "clausole di sezioni diverse apri ADR separate." + POINT_HINT + " Doppio clic su una riga per "
                     "leggerne il testo completo.")
-        return ("Spunta le clausole (es. 3.4.1.3) da riallocare, o la sezione (es. 3.4.1): una o più, purché della "
+        return ("Spunta le clausole (es. 3.4.1.3) da riallocare, o la sezione (es. 3.4.1, o una sotto-sezione come "
+                "3.4.2.2): una o più, purché della "
                 "stessa sezione; per voci di sezioni diverse apri ADR separate." + POINT_HINT + " Doppio clic su una "
                 "riga per leggerne il testo completo.")
 
@@ -1112,7 +1116,7 @@ class TraceAllocationItemsDialog(TraceReallocItemsDialog):
     """ADR of a request of allocation (X-1): the clauses (four numbers or more, e.g. 3.4.1.5) of a section of another
     team that the team proposing it asks for, one or more of the same section. «Altri team» shows those the team does
     not hold; no question on choosing them: they are of another team by the nature of the request."""
-    CHOOSABLE = ("Titolo", "Requisito", POINT)
+    CHOOSABLE = ("Requisito", POINT)
     TEAM_FILTER, SHOWS_HELD = "Altri team", False
     TEAM_TIP = "Mostra solo le clausole delle sezioni che il team proponente non detiene"
 
@@ -1127,9 +1131,9 @@ class TraceAllocationItemsDialog(TraceReallocItemsDialog):
 
 class TraceClausesDialog(_TeamFilter, TraceItemsDialog):
     """ADR of clauses shared or mapped to no domain (X-1): only clauses (four numbers or more, e.g. 3.8.4.1), not the
-    sections (three numbers, e.g. 3.8.2); «Propri domini», ticked at first, shows only those of the domains of the
+    sections (three numbers, e.g. 3.8.2) and sub-sections (3.4.2.2); «Propri domini», ticked at first, shows only those of the domains of the
     team (principal or contributor, see model.adr.item_domains), unticked all of them."""
-    CHOOSABLE = ("Titolo", "Requisito", POINT)  # a point of a clause too: shared or not mapped on its own
+    CHOOSABLE = ("Requisito", POINT)  # a point of a clause too: shared or not mapped on its own
     POINTS = True
     TEAM_TIP = "Mostra solo le clausole dei domini del team proponente (principale o contributore)"
 
@@ -1192,7 +1196,7 @@ ITEMS_DIALOGS = {"realloc_item": TraceReallocItemsDialog, "excluded_item": Trace
 
 def choose_items(project, element, field, current, parent=None, sections_only=False):
     """SRS items of a list field of a sheet (its draft), chosen with ticks: the new list, or None if cancelled.
-    sections_only: only the sections (three numbers) can be chosen."""
+    sections_only: only the sections and sub-sections (SECTION_TYPES) can be chosen."""
     probe = element.copy()  # the window works on a copy: the sheet applies the choice with its «Salva»
     probe.set(field, list(current))
     dialog_class = ITEMS_DIALOGS.get(field) or (TraceSectionsDialog if sections_only else TraceItemsDialog)
@@ -1225,7 +1229,7 @@ class TraceSrsDialog(_TraceDialog):
     OWNER_HEADER = "Dominio principale attuale"
     HINT = ("Clic su «Principale» se il dominio è il dominio principale della voce (uno solo per voce), su "
             "«Contribuisce» se vi contribuisce. Le sezioni hanno tre numeri (es. 3.4.1), le clausole di più "
-            "(es. 3.4.1.3). Doppio clic su una riga per leggerne il testo completo.")
+            "(es. 3.4.1.3); le sotto-sezioni (es. 3.4.2.2) raggruppano clausole. Doppio clic su una riga per leggerne il testo completo.")
     REPLACE_TITLE = "Dominio principale già assegnato"
     REPLACE_TEXT = ("{n} voci hanno già un altro dominio principale ({names}). Ogni voce ha un solo dominio "
                     "principale: sostituirlo con questo dominio?")
@@ -1420,6 +1424,10 @@ class TraceFunctionDialog(_TraceDialog):
     Logical function (LA-2): also the derived requirements (SA-4), listed under the clause they come from. A
     derived requirement has one logical function: choosing it here moves it, after a confirmation."""
     COLUMNS = ((ALLOCATED, "Allocata"),)
+    # A point of a clause too (3.4.1.2 a), 3.4.1.2 a) 1st bullet), listed under its clause: a function can realize
+    # only a part of a clause.
+    CHOOSABLE = TRACEABLE + (POINT,)
+    POINTS = True
     REPLACE_TITLE = "Requisito derivato già allocato"
     REPLACE_TEXT = ("{n} requisiti derivati sono già allocati a un'altra funzione logica ({names}). Un requisito "
                     "derivato ha una sola funzione logica: spostarli su questa?")
@@ -1444,12 +1452,43 @@ class TraceFunctionDialog(_TraceDialog):
     @property
     def HINT(self):
         if not self.WITH_DERIVED:
-            return ("Clic su «Allocata» per allocare la funzione alla sezione (es. 3.4.1) o alla clausola "
-                    "(es. 3.4.1.3). Doppio clic su una riga per leggerne il testo completo.")
-        return ("Clic su «Allocata» per allocare la funzione alla sezione (es. 3.4.1), alla clausola (es. 3.4.1.3) "
-                "o al requisito derivato (sotto la sua voce madre, con l'icona a forcella; una sola funzione logica "
+            return ("Clic su «Allocata» per allocare la funzione alla sezione (es. 3.4.1), alla clausola "
+                    "(es. 3.4.1.3) o a un suo punto (es. 3.4.1.3 a), sotto la clausola). Doppio clic su una riga per "
+                    "leggerne il testo completo.")
+        return ("Clic su «Allocata» per allocare la funzione alla sezione (es. 3.4.1), alla clausola (es. 3.4.1.3), "
+                "a un suo punto (es. 3.4.1.3 a)) o al requisito derivato (sotto la sua voce madre, con l'icona a forcella; una sola funzione logica "
                 "per requisito). Clic destro su una voce per derivarne un nuovo requisito, doppio clic per leggerne "
                 "il testo completo.")
+
+    DOMAIN_FILTER = "Solo voci appartenenti al dominio"
+
+    def __init__(self, project, owner, parent=None):
+        super().__init__(project, owner, parent)
+        # A system function: only the sections and clauses its domain is principal of (those already allocated stay
+        # shown, to be unticked).
+        self.domain = owner.get("domain") if owner.kind == "system_function" else None
+        self.domain_box = QCheckBox(self.DOMAIN_FILTER)
+        if self.domain and project.model.get(self.domain) is not None:
+            self.domain_box.setToolTip("Mostra solo le sezioni del dominio principale "
+                                       f"{project.model.label_of(self.domain)} e le loro clausole (con quelle "
+                                       "ricevute per ADR, senza quelle cedute o escluse)")
+        else:
+            self.domain_box.setEnabled(False)
+            self.domain_box.setToolTip("Indica prima nella scheda il dominio della funzione")
+        self.domain_box.setVisible(owner.kind == "system_function")
+        self.domain_box.toggled.connect(self._filter)
+        row = self.filters_row
+        row.insertWidget(row.indexOf(self.sections_only), self.domain_box)
+
+    def extra_filter(self):
+        box = getattr(self, "domain_box", None)  # None while the window is built
+        if box is None or not box.isChecked():
+            return None
+        from arcadia_tool.model.adr import of_domain
+
+        model = self.project.model
+        return lambda e: bool(self.state.get(e.uuid)) or (e.kind == "requirement" and
+                                                           of_domain(model, e, self.domain))
 
     def initial_state(self, e):
         if e.kind == "derived_requirement":

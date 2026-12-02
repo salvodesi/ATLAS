@@ -280,3 +280,51 @@ def test_the_sections_show_the_badge_of_their_domain(app, tmp_path):
     tree.deleteLater()
     app.processEvents()
 
+
+
+def test_the_badge_of_the_domain_is_never_shortened_when_it_has_room(app):
+    """The code of the domain (DF02) is drawn whole whenever the row has room for it, also with a font whose width,
+    rounded to the nearest pixel, is a fraction smaller than the text («DF…» before)."""
+    from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF, QImage, QPainter
+    from PySide6.QtWidgets import QStyleOptionViewItem, QTreeWidget, QTreeWidgetItem
+
+    from arcadia_tool.ui.model_tree import BADGE_ROLE, BadgeDelegate
+
+    class Recording(QPainter):
+        def __init__(self, device):
+            super().__init__(device)
+            self.texts = []
+
+        def drawText(self, *args):
+            self.texts.append(args[-1])
+            return super().drawText(*args)
+
+    def badge_font(size):
+        small = QFont("Noto Sans")
+        small.setPointSizeF(max(size - 1.5, 7))
+        small.setWeight(QFont.DemiBold)
+        return small
+
+    # A size at which the rounded width is smaller than the true one (the case that shortened the badge).
+    size = next((s / 4 for s in range(36, 72) if QFontMetrics(badge_font(s / 4)).horizontalAdvance("DF02") <
+                 QFontMetricsF(badge_font(s / 4)).horizontalAdvance("DF02")), 10)
+    tree = QTreeWidget()
+    font = QFont("Noto Sans")
+    font.setPointSizeF(size)
+    tree.setFont(font)
+    item = QTreeWidgetItem(tree, ["3.4.4 Linking"])
+    item.setData(0, BADGE_ROLE, "DF02")
+    tree.resize(600, 200)
+    delegate = BadgeDelegate(tree)
+    for width in (600, 180):  # wide, and narrow: the title is shortened, not the badge
+        option = QStyleOptionViewItem()
+        option.initFrom(tree)
+        option.font = font
+        option.fontMetrics = QFontMetrics(font)
+        option.rect.setRect(0, 0, width, 24)
+        option.widget = tree
+        image = QImage(width, 24, QImage.Format_ARGB32)
+        painter = Recording(image)
+        delegate.paint(painter, option, tree.indexFromItem(item))
+        painter.end()
+        assert painter.texts[-1] == "DF02", (size, width, painter.texts)

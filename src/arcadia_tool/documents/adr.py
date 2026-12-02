@@ -62,7 +62,7 @@ def hint(f):
         return _examples(f.ref_kinds)
     if f.type == REFS:
         if f.sections_only:
-            return "Una o più sezioni (tre numeri, es. 3.4.1)"
+            return "Una o più sezioni (es. 3.4.1) o sotto-sezioni (es. 3.4.2.2)"
         return "Uno o più: " + _examples(f.ref_kinds)
     return FIELD_HINTS.get(f.name, "")
 

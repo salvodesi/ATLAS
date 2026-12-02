@@ -9,7 +9,7 @@ from arcadia_tool.model.schema import (ADR_ALLOCATION, ADR_DELETE_DOMAIN, ADR_DE
                                        ADR_OWNER,
                                        ADR_PRODUCT_OPTION,
                                        ADR_SECTION, ADR_SHARED, ADR_SPLIT_DOMAIN, ADR_UNMAPPED, KINDS_BY_NAME,
-                                       REALLOC_TYPES, SCOPE_CLAUSES, SCOPE_SECTION)
+                                       REALLOC_TYPES, SCOPE_CLAUSES, SCOPE_SECTION, SECTION_TYPES)
 from arcadia_tool.model.teams import person_key
 
 PROPOSED, IN_REVIEW, REVIEWED, DECIDED = "Proposta", "In revisione DA", "Revisionato DA", "Decisa"
@@ -61,19 +61,36 @@ def realloc_scope(model, adr):
     if adr.get("realloc_scope"):
         return adr.get("realloc_scope")
     items = realloc_items(model, adr)
-    sections = [e for e in items if e.get("item_type") == "Sezione"]
+    sections = [e for e in items if is_section(e)]
     if not items:
         return None
     if not sections:
         return SCOPE_CLAUSES
-    if len(sections) == 1 and all(e is sections[0] or section_of(model, e) is sections[0] for e in items):
+    if len(sections) == 1 and all(within(model, e, sections[0]) for e in items):
         return SCOPE_SECTION  # a section, maybe with some of its clauses: they follow it
     return None
 
 
+def is_section(item):
+    """A section (3.4.2) or a sub-section (3.4.2.2, a heading over its clauses): see schema.SECTION_TYPES."""
+    return item is not None and item.get("item_type") in SECTION_TYPES
+
+
+def within(model, item, container):
+    """The SRS item is the container or is inside it (a clause of a section, of one of its sub-sections…)."""
+    seen = set()
+    while item is not None and item.uuid not in seen:
+        if item.uuid == container.uuid:
+            return True
+        seen.add(item.uuid)
+        item = model.get(item.get("parent")) if item.get("parent") else None
+    return False
+
+
 def scope_of_item(item):
-    """The scope a reallocation opened from an SRS item proposes: of the section, or of the clause."""
-    return SCOPE_SECTION if item.get("item_type") == "Sezione" else SCOPE_CLAUSES
+    """The scope a reallocation opened from an SRS item proposes: of the section (or sub-section), or of the
+    clause."""
+    return SCOPE_SECTION if is_section(item) else SCOPE_CLAUSES
 
 
 def scope_mismatch(model, adr, scope=None):
@@ -84,11 +101,11 @@ def scope_mismatch(model, adr, scope=None):
     if adr.get("adr_type") != ADR_SECTION or not scope:
         return []
     if scope == SCOPE_SECTION:
-        sections = [e for e in items if e.get("item_type") == "Sezione"]
+        sections = [e for e in items if is_section(e)]
         first = sections[0] if sections else None
-        return [e for e in items if e.get("item_type") != "Sezione" and (first is None or section_of(model, e)
-                                                                          is not first)] + sections[1:]
-    return [e for e in items if e.get("item_type") == "Sezione"]
+        return [e for e in items if not is_section(e) and (first is None or not within(model, e, first))] + \
+            sections[1:]
+    return [e for e in items if is_section(e)]
 
 
 def allocated_part(model, item):
@@ -181,7 +198,9 @@ def mixed_points(model):
 
 
 def section_of(model, item):
-    """The section (item type «Sezione») an SRS item is, or belongs to; None for one outside any section."""
+    """The section (item type «Sezione», three numbers) an SRS item is, or belongs to; None for one outside any
+    section. Of a sub-section (3.4.2.2), and of its clauses, the section containing it (3.4.2): the unit of the work
+    of the domains (matrix A4; one ADR of reallocation per section)."""
     seen = set()
     while item is not None and item.uuid not in seen:
         seen.add(item.uuid)
@@ -215,7 +234,7 @@ def adr_srs_items(model, adr):
 
 
 def sections_not_held(model, adr):
-    """The sections (three numbers, e.g. 3.4.1) of the SRS items of the ADR that the team proposing it does not hold:
+    """The sections (three numbers, e.g. 3.4.1: the unit of the work of the domains) of the SRS items of the ADR that the team proposing it does not hold:
     none of its functional domains is their principal domain (nor of the clause itself, passed to it by a
     reallocation). [(section, its principal domain or None)], each once; empty if no team proposes the ADR."""
     team = adr.get("proposer")
@@ -243,7 +262,7 @@ def allocation_warnings(model, adr):
     if team and requested is not None and requested.uuid not in own:
         warnings.append(f"Il dominio richiedente {model.label(requested)} non è un dominio del team proponente.")
     for item in realloc_items(model, adr):
-        if item.get("item_type") not in ("Titolo", "Requisito", POINT):
+        if item.get("item_type") not in ("Requisito", POINT):  # a sub-section («Titolo») is not a clause
             warnings.append(f"{item.get('id')} non è una clausola: si richiedono solo clausole (es. 3.4.1.5) o loro "
                             "punti (es. 3.4.1.5 a)).")
         elif team and held(model, item, own):
@@ -278,6 +297,21 @@ def held(model, item, own):
     itself (e.g. a clause passed to it by a reallocation). An item out of any section: by its own principal domain."""
     section = section_of(model, item)
     return (section is not None and principal_of(model, section) in own) or principal_of(model, item) in own
+
+
+def of_domain(model, item, domain):
+    """The SRS item is one the domain answers for (A4): its principal domain (its own, else of the nearest section or
+    clause containing it) is the domain, and neither the item nor one containing it is excluded from the domain. A
+    clause ceded to another domain by a reallocation is not; one received is."""
+    if not domain or principal_of(model, item) != domain:
+        return False
+    seen = set()
+    while item is not None and item.uuid not in seen:
+        seen.add(item.uuid)
+        if domain in (item.get("excluded_domains") or []):
+            return False
+        item = model.get(item.get("parent")) if item.get("parent") else None
+    return True
 
 
 def function_domain(model, adr):
@@ -744,8 +778,8 @@ def realloc_targets(model, adr):
         while parent and parent not in seen:
             container = model.get(parent)
             if parent in chosen:
-                return item.get("item_type") == "Voce" or (container is not None
-                                                           and container.get("item_type") in ("Capitolo", "Sezione"))
+                return item.get("item_type") == "Voce" or (container is not None and (
+                    container.get("item_type") == "Capitolo" or is_section(container)))
             seen.add(parent)
             parent = container.get("parent") if container is not None else None
         return False
@@ -766,7 +800,8 @@ def reallocation_problems(model, adr):
                         "tipi).")
     wrong = scope_mismatch(model, adr, scope)
     if wrong and scope == SCOPE_SECTION:
-        problems.append("Oggetto «Intera sezione»: va scelta una sola sezione (tre numeri, es. 3.4.1), le sue "
+        problems.append("Oggetto «Intera sezione»: va scelta una sola sezione (es. 3.4.1) o sotto-sezione (es. "
+                        "3.4.2.2), le sue "
                         f"clausole la seguono; da togliere: {', '.join(e.get('id') or '?' for e in wrong)}.")
     elif wrong:
         problems.append(f"Oggetto «Clausole»: {', '.join(e.get('id') or '?' for e in wrong)} è una sezione; per "

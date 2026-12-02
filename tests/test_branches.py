@@ -364,7 +364,6 @@ def test_the_same_branch_on_this_pc_and_in_the_repository_are_compared(app, serv
 
 
 def test_the_branches_shown_can_be_all_local_or_remote(app, server):
-    from PySide6.QtWidgets import QToolBar
     from arcadia_tool.ui.branches import BranchesDialog
     import arcadia_tool.ui.main_window as main_window
 
@@ -387,7 +386,7 @@ def test_the_branches_shown_can_be_all_local_or_remote(app, server):
     assert dialog._key(dialog.selected()).startswith("remote:")
 
     window = main_window.MainWindow()
-    actions = [a.text() for a in window.findChildren(QToolBar)[0].actions()]
+    actions = [a.text() for a in window.toolbar_rows.actions()]
     order = ["Versioni Modello", "Vista d'insieme", "Rami…", "Ricevi dal repository…", "Confronta…",
              "Pubblica…"]
     assert [a for a in actions if a in order] == order  # the order of the bar

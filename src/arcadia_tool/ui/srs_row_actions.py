@@ -1,6 +1,7 @@
 """Actions on a row of the SRS catalogue (Voci SRS), without opening other sheets:
 
-- a section (three numbers): its principal domain and the contributing ones (matrix A4);
+- a section (three numbers) or a sub-section (a heading over clauses, 3.4.2.2): its principal domain and the
+  contributing ones (matrix A4);
 - a clause (four numbers or more): the system functions that trace it, and one or more derived requirements.
 """
 from PySide6.QtCore import Qt

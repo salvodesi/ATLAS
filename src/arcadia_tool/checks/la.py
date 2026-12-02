@@ -593,7 +593,7 @@ def x_open_on_approved(ctx):
         item = ctx.get(q.get("clause"))
         if item is None or q.get("status", "Aperta") != "Aperta":
             continue
-        approved = [f for f in ctx.of("system_function", "logical_function") if ctx.approved(f) and ctx.traces(f, item)]
+        approved = [f for f in ctx.of("system_function", "logical_function") if ctx.approved(f) and ctx.touches(f, item)]
         approved += [r for r in ctx.records_by_requirement.get(item.uuid, []) if ctx.approved(r)]
         if approved:
             yield issue(q, f"La clausola {item.get('id')} ha un chiarimento aperto ma è tracciata da schede approvate: "

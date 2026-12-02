@@ -17,6 +17,7 @@ from arcadia_tool.model.analysis import is_mine, mark_denied, marks_by_requireme
 from arcadia_tool.model.adr import NOT_APPROVED_STATES, adr_state, item_domains
 from arcadia_tool.model.coverage import derivable
 from arcadia_tool.model.element import natural_key
+from arcadia_tool.model.schema import SECTION_TYPES
 from arcadia_tool.ui.element_editor import image_size, load_pixmap
 from arcadia_tool.ui.multi_pick import CheckBoxPick, MultiPick
 from arcadia_tool.ui.srs_edit_mode import SrsEditMode, edit_mode_button
@@ -192,9 +193,10 @@ BADGE_TIPS = {True: "Dominio principale della sezione (A4)", False: "Dominio che
 
 
 def row_kind(element):
-    """«section» for a section (three numbers), «clause» for a clause (four numbers or more, and its sub-clauses),
-    «item» for a list item or a table row (derivable, traced with its clause), None for a chapter."""
-    if element.get("item_type") == "Sezione":
+    """«section» for a section (three numbers) or a sub-section (a heading over clauses, 3.4.2.2), «clause» for a
+    clause (four numbers or more, and its sub-clauses), «item» for a list item or a table row (derivable, traced with
+    its clause), None for a chapter."""
+    if element.get("item_type") in SECTION_TYPES:
         return "section"
     if not derivable(element):
         return None
@@ -1240,9 +1242,24 @@ class SrsReader(QWidget):
         return " - ".join(t for t in (e.get("id"), e.get("name")) if t) or self.project.model.label(e)
 
     def _domain_badges(self, element):
-        """The domains of a section as badges: [(«DF03 - Movement Authority Management», principal)]."""
+        """The domains of a section as badges: [(«DF03 - Movement Authority Management», principal)]. A sub-section
+        (3.4.2.2) without domains of its own: the principal domain of the section containing it, grey."""
         badges = [(self._domain(element.get("primary_domain")), True)] if element.get("primary_domain") else []
-        return badges + [(self._domain(d), False) for d in element.get("contributing_domains") or []]
+        badges += [(self._domain(d), False) for d in element.get("contributing_domains") or []]
+        if not badges and element.get("item_type") != "Sezione":
+            from arcadia_tool.model.adr import principal_of
+
+            model = self.project.model
+            inherited = principal_of(model, element)
+            if inherited:
+                container = model.get(element.get("parent") or "")
+                while container is not None and container.get("primary_domain") != inherited:
+                    container = model.get(container.get("parent") or "")
+                where = f" {container.get('id')}" if container is not None else ""
+                badges.append((self._domain(inherited), "inherited",
+                               f"Dominio principale della sezione{where}, che contiene la sotto-sezione: la "
+                               "sotto-sezione lo eredita (A4)."))
+        return badges
 
     def _link_badges(self, element):
         """The badges of a clause (or of a list item): the system functions mapped to it («SF-DF02-03 - Determinare
@@ -1267,7 +1284,7 @@ class SrsReader(QWidget):
 
         def where(uuid):
             part = model.get(uuid)
-            kind = "sezione" if part is not None and part.get("item_type") == "Sezione" else "clausola"
+            kind = "sezione" if part is not None and part.get("item_type") in SECTION_TYPES else "clausola"
             return f"{kind} {part.get('id') if part is not None else '?'}"
 
         derived = self._links.get("derived", {}).get(element.uuid, [])
@@ -1281,8 +1298,9 @@ class SrsReader(QWidget):
         links += [(f"← {source.get('id') or '?'}", "link", f"{INVERSE[t]} {source.get('id') or '?'}.")
                   for t, source in self._links.get("incoming", {}).get(element.uuid, [])]
         # A function: its sheet with a click (the uuid, 4th), as a derived requirement.
+        what = "al punto" if element.get("item_type") == "Voce" else "alla clausola"
         return (self._own_domain_badges(element)
-                + [(named(f), "function", f"Mappata direttamente alla clausola {ident}.{role(f)}\nClic per aprirla.",
+                + [(named(f), "function", f"Mappata direttamente {what} {ident}.{role(f)}\nClic per aprirla.",
                     f.uuid) for f, _p in direct]
                 + [(named(f), "inherited", f"Mappata alla {where(p)}, che contiene la voce {ident}: la voce la eredita."
                     f"{role(f)}\nClic per aprirla.", f.uuid) for f, p in inherited]
@@ -1326,6 +1344,12 @@ class SrsReader(QWidget):
             if element.get("primary_domain"):
                 parts.append(f"{self._domain(element.get('primary_domain'))} (principale)")
             parts += [f"{self._domain(d)} (contributo)" for d in element.get("contributing_domains") or []]
+            if not parts and element.get("item_type") != "Sezione":  # a sub-section: the domain of its section
+                from arcadia_tool.model.adr import principal_of
+
+                inherited = principal_of(self.project.model, element)
+                if inherited:
+                    parts.append(f"{self._domain(inherited)} (dalla sezione)")
             return "Domini: " + " · ".join(parts) if parts else "Nessun dominio allocato"
         if kind in ("clause", "item"):
             functions = self._links.get("functions", {})

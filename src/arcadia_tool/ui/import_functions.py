@@ -18,7 +18,7 @@ from arcadia_tool.model.links import _ancestors
 from arcadia_tool.model.srs_sections import parse_clauses, resolve
 from arcadia_tool.storage.function_sheets import read_function_sheets
 from arcadia_tool.ui.srs_reader import document_order
-from arcadia_tool.ui.srs_trace import TRACEABLE
+from arcadia_tool.ui.srs_trace import POINT, TRACEABLE
 from arcadia_tool.ui.theme import MUTED, icon
 
 NEW, UPDATED, PRESENT, DELETED, NO_DOMAIN = "new", "updated", "present", "deleted", "no_domain"
@@ -130,6 +130,10 @@ def plan(model, functions, sheets=()):
             if ref.external:
                 clauses.append((EXTERNAL, ref.text, None))
                 continue
+            exact = by_id.get(ref.text) if not ref.is_range else None
+            if exact is not None and exact.get("item_type") == POINT:  # a point as written by ATLAS (3.4.1.2 a))
+                clauses.append((FOUND, ref.text, exact))
+                continue
             for ident in ref.ids:
                 item = by_id.get(ident)
                 # A list item, a bullet, a figure: traced with the clause containing it.
@@ -140,7 +144,7 @@ def plan(model, functions, sheets=()):
                 else:
                     sub = bool(ref.sub_items) or item.get("id") != ident
                     clauses.append((SUB_ITEM if sub else FOUND, ref.text if not ref.is_range else ident, item))
-        planned.append(PlannedFunction(f, domain, existing, clauses, model=model))
+        planned.append(PlannedFunction(f, domain, existing, _points_in_clauses(model, clauses), model=model))
     for sheet in dict.fromkeys([*(f.sheet for f in functions), *sheets]):
         domain = domains.get(sheet)
         if domain is None:
@@ -149,6 +153,20 @@ def plan(model, functions, sheets=()):
             if sf.get("domain") == domain.uuid and sf.uuid not in matched:
                 planned.append(PlannedFunction(None, domain, sf, [], sheet))
     return planned
+
+
+def _points_in_clauses(model, clauses):
+    """The points of the row (3.4.1.2 a)) whose clause or section is in the row too: traced with their clause, as the
+    list items written after it («3.4.1.2 b) f)»). The others are allocated on their own."""
+    items = {item.uuid for _o, _w, item in clauses if item is not None}
+    result = []
+    for outcome, written, item in clauses:
+        if item is not None and item.get("item_type") == POINT and any(a in items for a in _ancestors(model, item)):
+            while item is not None and item.get("item_type") not in TRACEABLE:
+                item = model.get(item.get("parent")) if item.get("parent") else None
+            outcome = SUB_ITEM
+        result.append((outcome, written, item))
+    return result
 
 
 class ImportFunctionsDialog(QDialog):

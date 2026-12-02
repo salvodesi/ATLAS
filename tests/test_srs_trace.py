@@ -341,3 +341,85 @@ def test_trace_button_disabled_without_srs_items(app, tmp_path):
     assert not button.isEnabled()
     window.save()
     window.close()
+
+
+def test_system_function_allocated_to_a_point_of_a_clause(app, tmp_path):
+    """A point of a clause (3.4.1.3 a)) is listed under its clause and can be allocated on its own; the SA-3 record of
+    the clause naming the function does not turn it into an allocation of the whole clause."""
+    from arcadia_tool.checks import run
+    from arcadia_tool.ui.srs_trace import ALLOCATED, TraceFunctionDialog
+
+    p, e = build(tmp_path)
+    function = p.new_element("system_function", name="Calcola la posizione", domain=e["location"].uuid)
+    dialog = TraceFunctionDialog(p, function)
+    point = dialog._items[e["item"].uuid]
+    assert point.parent() is dialog._items[e["clause"].uuid]  # under its clause
+    assert "3.4.1.3 a)" in dialog.HINT
+    dialog.click(point, ALLOCATED)
+    assert dialog.count.text() == "1 sezioni e clausole"
+    dialog.accept()
+    assert function.get("sections") == [e["item"].uuid]
+
+    dialog = TraceFunctionDialog(p, function)  # opened again: ticked, and unticked it is removed
+    assert dialog.state[e["item"].uuid] == ALLOCATED
+    dialog.click(dialog._items[e["item"].uuid], ALLOCATED)
+    dialog.accept()
+    assert not function.get("sections")
+
+    function.set("sections", [e["item"].uuid])
+    p.update(function)
+    record = p.new_element("trace_record", requirement=e["clause"].uuid, primary_functions=[function.uuid])
+    assert function.get("sections") == [e["item"].uuid]  # not promoted to the clause
+    assert not [f for f in run(p.model, {"SA3-11"}) if f.element == record.uuid]  # the function traces a part of it
+    exchange = p.new_element("functional_exchange", source=function.uuid, target=function.uuid,
+                             clauses=[e["clause"].uuid])
+    assert not [f for f in run(p.model, {"SA5-12"}) if f.element == exchange.uuid]
+    other = p.new_element("system_function", name="Altra funzione", domain=e["location"].uuid)
+    record.set("primary_functions", [function.uuid, other.uuid])
+    p.update(record)
+    assert other.get("sections") == [e["clause"].uuid]  # the other one: still allocated to the whole clause
+
+
+def test_system_function_only_the_items_of_its_domain(app, tmp_path):
+    """«Solo voci appartenenti al dominio»: the sections the domain of the function is principal of and their clauses
+    and points, with the clauses received by an ADR, without those ceded or excluded; an item already allocated stays
+    shown, to be unticked. Not offered to a logical function, disabled without a domain."""
+    from arcadia_tool.ui.srs_trace import TraceFunctionDialog
+
+    p, e = build(tmp_path)
+    location, odometry = e["location"], e["odometry"]
+
+    def req(ident, item_type, parent):
+        return p.new_element("requirement", id=ident, item_type=item_type, parent=parent.uuid)
+
+    e["section"].set("primary_domain", location.uuid)  # 3.4.1: of the domain
+    ceded = req("3.4.1.4", "Requisito", e["section"])
+    ceded.set("primary_domain", odometry.uuid)  # passed to another domain
+    excluded = req("3.4.1.5", "Requisito", e["section"])
+    excluded.set("excluded_domains", [location.uuid])
+    e["other"].set("primary_domain", odometry.uuid)  # 3.4.2: of another domain…
+    received = req("3.4.2.1", "Requisito", e["other"])
+    received.set("primary_domain", location.uuid)  # …but this clause received by an ADR
+    allocated = req("3.4.2.2", "Requisito", e["other"])
+    for x in (e["section"], ceded, excluded, e["other"], received):
+        p.update(x)
+    function = p.new_element("system_function", name="Calcola la posizione", domain=location.uuid,
+                             sections=[allocated.uuid])
+    dialog = TraceFunctionDialog(p, function)
+    assert dialog.domain_box.isVisibleTo(dialog) and dialog.domain_box.isEnabled()
+    assert not dialog.domain_box.isChecked()  # all the items at first
+
+    def shown():
+        return {u for u, item in dialog._items.items() if not item.isHidden()}
+
+    assert {ceded.uuid, e["other"].uuid} <= shown()
+    dialog.domain_box.setChecked(True)
+    assert shown() == {e["section"].uuid, e["clause"].uuid, e["item"].uuid, received.uuid, allocated.uuid,
+                       e["other"].uuid}  # 3.4.2 only as the parent of the clauses shown under it
+    dialog.sections_only.setChecked(True)
+    assert shown() == {e["section"].uuid}  # the sections of the domain only
+
+    logical = p.new_element("logical_function", name="Calcola")
+    assert not TraceFunctionDialog(p, logical).domain_box.isVisibleTo(dialog)
+    orphan = p.new_element("system_function", name="Senza dominio")
+    assert not TraceFunctionDialog(p, orphan).domain_box.isEnabled()

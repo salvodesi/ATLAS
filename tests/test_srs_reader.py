@@ -357,13 +357,12 @@ def test_tree_menu_offers_the_separate_window(app, tmp_path, monkeypatch):
 
 
 def test_import_srs_is_in_the_menu_of_the_srs_items_not_in_the_toolbar(app, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QToolBar
     from arcadia_tool.ui.main_window import MainWindow
 
     p, _ = build(tmp_path)
     window = MainWindow()
     window._set_project(p)
-    assert "Importa SRS…" not in [a.text() for a in window.findChildren(QToolBar)[0].actions()]
+    assert "Importa SRS…" not in [a.text() for a in window.toolbar_rows.actions()]
     menus = []
 
     class RecordedMenu(model_tree.QMenu):

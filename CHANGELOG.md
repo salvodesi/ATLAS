@@ -6,6 +6,50 @@ l'altra.
 
 ## [Non rilasciato]
 
+## [0.20.0] - 2026-12-02
+
+### Aggiunto
+- **Funzioni allocate ai punti di una clausola.** Nella finestra «Tracciabilità verso le voci SRS» di una funzione di
+  sistema o logica, sotto ogni clausola sono elencati i suoi punti (es. «3.4.1.2 a)», «3.4.1.2 a) 1st bullet»), che si
+  possono allocare da soli, come nelle ADR di riallocazione: la funzione realizza solo quella parte della clausola.
+  - Il registro di tracciabilità (SA-3) di una clausola che indica la funzione non trasforma più l'allocazione al punto
+    in un'allocazione all'intera clausola.
+  - Le verifiche SA3-11, SA5-12, SA7-10 e X-04 considerano tracciata la clausola anche da una funzione allocata a un
+    suo punto.
+  - «Importa funzioni…» mantiene un punto scritto da solo nel catalogo SA-2 (come lo scrive ATLAS, «3.4.1.2 b)»); un
+    punto scritto con la sua clausola, o con altri punti («3.4.1.2 b) f)»), si alloca con la clausola, come prima.
+- **«Solo voci appartenenti al dominio» nell'allocazione di una funzione di sistema.** Nella finestra «Tracciabilità
+  verso le voci SRS» di una funzione di sistema, la spunta mostra solo le sezioni di cui il dominio della funzione è
+  principale, con le loro clausole e i loro punti, più le clausole ricevute per ADR; non quelle cedute ad altri domini
+  o escluse dal dominio. Le voci già allocate alla funzione restano visibili, per poterle togliere. Si combina con
+  «Solo sezioni», «Solo voci tracciate», la ricerca e le categorie.
+
+### Corretto
+- **Sotto-sezioni SRS riconosciute come sezioni.** Le intestazioni di quattro o più numeri che raggruppano clausole
+  (es. 3.4.2.2 «Balise groups composed of two or more balises», 3.4.4.3, 3.6.5.2, 3.16.2.2) erano trattate come
+  clausole. Ora sono sotto-sezioni e si comportano come le sezioni:
+  - nelle Voci SRS hanno la riga di una sezione, con «Alloca ai domini funzionali…» e il dominio della sezione che le
+    contiene (in grigio, ereditato) se non ne hanno uno proprio;
+  - nelle ADR di riallocazione si scelgono con l'oggetto «Intera sezione» e passano al dominio proposto con le loro
+    clausole; non si scelgono più tra le «Clausole». Lo stesso nelle sezioni di un nuovo dominio o della
+    ridefinizione dello scopo, e con «Solo sezioni» in tutte le finestre di tracciatura;
+  - non si propongono più come clausole: nelle richieste di allocazione, nelle condivisioni, nelle clausole non
+    mappate, come voce madre di un requisito derivato e in «Tutte le clausole» della scheda del dominio. Le scelte
+    già fatte restano.
+  La sezione di tre numeri che le contiene resta l'unità di lavoro dei domini: le verifiche (es. A4-01, dominio
+  principale delle sezioni) e la regola «un'ADR di riallocazione per sezione» non cambiano.
+- **Template X-1.12 e X-1.13 allineati alle schede.** Nei template «Condivisione di clausola» e «Clausola non
+  mappata» i campi calcolati da ATLAS spiegano da dove vengono (es. «il dominio principale della clausola, suo o della
+  sezione che la contiene») invece di «dal modello», e la colonna «Requisito derivato» indica cosa scrivere.
+- **Dominio delle sezioni nell'albero del modello troncato («DF…»).** Il badge con il dominio principale accanto alle
+  sezioni SRS restava abbreviato anche con il pannello allargato, con alcuni font e dimensioni del testo: la sua
+  larghezza era misurata arrotondando al pixel, e un testo più largo di una frazione di pixel veniva accorciato. Ora
+  il codice del dominio (es. «DF02») si vede sempre intero quando la riga ha spazio, accorciando prima il titolo.
+- **Pulsanti della barra in alto in una finestra stretta.** Quando la finestra (anche massimizzata su uno schermo
+  piccolo) non è abbastanza larga per tutti i pulsanti, la barra va a capo: la prima riga tiene tutti i pulsanti che
+  ci stanno e gli altri passano alla riga sotto, sempre con il loro testo e nello stesso ordine. Prima i pulsanti che non
+  entravano sparivano dalla barra, in un menu aperto da un pulsante quasi invisibile.
+
 ## [0.19.1] - 2026-11-26
 
 ### Aggiunto
@@ -1629,7 +1673,8 @@ Prima versione pubblicata su GitLab.
 - Nome ATLAS (Arcadia Traceability, Logical Architecture Software), icona e logo.
 - Installer Windows e archivio Linux. La pipeline GitLab esegue i test e compila la versione Linux.
 
-[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.19.1...main
+[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.20.0...main
+[0.20.0]: https://github.com/salvodesi/ATLAS/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/salvodesi/ATLAS/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/salvodesi/ATLAS/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/salvodesi/ATLAS/compare/v0.18.1...v0.18.2

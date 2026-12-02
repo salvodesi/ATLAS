@@ -205,7 +205,6 @@ def test_only_the_artefacts_with_data_and_of_the_domains_chosen(tmp_path):
 
 
 def test_the_settings_choose_what_to_generate_and_where(app, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QToolBar
     from arcadia_tool.documents.generate import load_settings
     from arcadia_tool.ui import documentation
     from arcadia_tool.ui.documentation import DocumentationDialog
@@ -216,7 +215,7 @@ def test_the_settings_choose_what_to_generate_and_where(app, tmp_path, monkeypat
     window = MainWindow()
     window._set_project(p)
     assert window.sheets_action.isEnabled() and window.sheets_settings_action.isEnabled()
-    assert window.sheets_action not in window.findChildren(QToolBar)[0].actions()  # in Progetto › Genera only
+    assert window.sheets_action not in window.toolbar_rows.actions()  # in Progetto › Genera only
     # Never chosen by the user: everything that can be generated, in a folder next to the project.
     default = load_settings(p)
     assert default["codes"] == [a.code for a in ARTIFACTS] and default["adrs"] == "all" and default["register"]

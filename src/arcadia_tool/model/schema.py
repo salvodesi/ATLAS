@@ -22,6 +22,11 @@ TABLE = "table"
 IMAGE = "image"  # project-relative path of an image file (e.g. a figure of the specification)
 
 NATURES = ("FLOW", "EVENT", "OPERATION")
+# The SRS items that group clauses and are chosen, shown and reallocated as a whole: the sections (three numbers,
+# 3.4.2) and the sub-sections, headings of four numbers or more over their clauses («Titolo», e.g. 3.4.2.2 «Balise
+# groups composed of two or more balises»). A sub-section is part of its section (three numbers), which stays the
+# unit of the work of the domains (matrix A4, see model.adr.section_of).
+SECTION_TYPES = ("Sezione", "Titolo")
 SHEET_STATES = ("Bozza", "In revisione", "Approvato")
 ETCS_MODES = ("FS", "LS", "OS", "SR", "SH", "UN", "PS", "SL", "SB", "TR", "PT", "SF", "IS", "NL", "SN", "RV", "NP")
 FUNCTIONS = ("system_function", "logical_function")
@@ -77,7 +82,8 @@ ADR_SECTION = "Riallocazione di sezione o clausola"
 SCOPE_SECTION, SCOPE_CLAUSES = "Intera sezione", "Clausole"
 REALLOC_SCOPES = (SCOPE_SECTION, SCOPE_CLAUSES)
 REALLOC_SCOPE_GUIDE = (
-    "<p><b>Intera sezione</b>: una sezione (tre numeri, es. 3.4.1) passa al dominio proposto con tutte le sue "
+    "<p><b>Intera sezione</b>: una sezione (es. 3.4.1) o una sua sotto-sezione (es. 3.4.2.2) passa al dominio "
+    "proposto con tutte le sue "
     "clausole. Le clausole che hanno già un dominio proprio, per una decisione precedente, restano dove sono: "
     "l'approvazione le elenca.</p>"
     "<p><b>Clausole</b>: una o più clausole (es. 3.4.1.3) o loro punti (es. 3.4.1.3 a)) della stessa sezione passano "
@@ -209,7 +215,7 @@ class Field:
     stored: bool = True
     # REF chosen in a window with search and ticks (one element) instead of a drop-down list.
     picker: bool = False
-    # REFS of SRS items: only the sections (three numbers) can be chosen in the window with ticks.
+    # REFS of SRS items: only the sections and sub-sections (SECTION_TYPES) can be chosen in the window with ticks.
     sections_only: bool = False
     # Written by the tool (e.g. the domain created by the approval of an ADR): shown read-only, once it has a value.
     by_tool: bool = False
@@ -658,7 +664,7 @@ KINDS = (
         # The SRS items of the domains merged (principal or contributing): those of the resulting domain.
         _adr(Field("merged_srs_items", "Voci SRS attribuite al dominio risultante", REFS, ref_kinds=("requirement",),
                    stored=False, computed="merged_srs_items"), ADR_MERGE_DOMAINS),
-        # The sections (three numbers) of a new domain, chosen with ticks.
+        # The sections (and sub-sections) of a new domain, chosen with ticks.
         _adr(Field("sections_allocated", "Sezioni allocate al dominio", REFS, ref_kinds=("requirement",),
                    sections_only=True), ADR_NEW_DOMAIN),
         # Each SRS item of the domain split, to one of the resulting domains written above.

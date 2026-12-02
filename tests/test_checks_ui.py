@@ -3,7 +3,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton, QSpinBox, QToolBar
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton, QSpinBox
 
 from arcadia_tool.checks import CHECKS
 from arcadia_tool.checks.config import ChecksConfig, Profile
@@ -126,7 +126,7 @@ def test_the_panel_opens_after_a_run_and_stays_open_only_if_pinned(app, tmp_path
     dock = window.checks_dock
     assert not dock.expanded and dock.title.text() == "Analisi del modello"  # no run yet
     # The checks run only from the toolbar of the window, not from the panel.
-    assert "Verifica modello" in [a.text() for a in window.findChildren(QToolBar)[0].actions()]
+    assert "Verifica modello" in [a.text() for a in window.toolbar_rows.actions()]
     assert not [b for b in dock.findChildren(QPushButton) if "Esegui" in b.text()]
     window.verify_model()  # the run opens the panel
     assert problems_shown == [] and dock.expanded and "1 errore" in dock.title.text()

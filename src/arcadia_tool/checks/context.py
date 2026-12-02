@@ -240,6 +240,13 @@ class Context:
         traced = self.traced(function)
         return item.uuid in traced or any(a in traced for a in self.ancestors(item))
 
+    def touches(self, function, item):
+        """The function traces the item (see traces), or a part of it: a point of the clause (3.4.1.2 a))."""
+        if self.traces(function, item):
+            return True
+        return any(item.uuid in self.ancestors(part) for part in map(self.get, self.traced(function))
+                   if part is not None)
+
     @cached_property
     def functions_tracing(self):
         """SRS item uuid → functions that trace it directly."""

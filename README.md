@@ -5,7 +5,7 @@
 <p align="center">
   <b>Arcadia Traceability, Logical Architecture Software</b><br>
   Strumento desktop di modellazione ARCADIA per l'EVC ERTMS di bordo<br>
-  <sub>RFI - Ricerca e Sviluppo - Sviluppo Sistemi · versione 0.19.1</sub>
+  <sub>RFI - Ricerca e Sviluppo - Sviluppo Sistemi · versione 0.20.0</sub>
 </p>
 
 > [!WARNING]
@@ -190,13 +190,14 @@ repository serve solo per scaricare e pubblicare le versioni.
   testo completo della voce con doppio clic:
   - domini → sezioni e clausole, come principale o contributore; nella scheda del dominio sono in schede
     (sezioni principali, ricevute e cedute per ADR, contributi, escluse);
-  - funzioni di sistema → sezioni e clausole; dalla scheda di una funzione («Importa funzioni da Excel SA-2…») o
-    dal clic destro su «SA-2 Funzioni di sistema» nell'albero («Importa funzioni…») si importa il catalogo delle
-    funzioni ipotizzate dai team (un foglio per dominio): ogni funzione va nel dominio del suo foglio con un ID
-    generato da ATLAS (gli ID del file non si importano) ed è allocata alle clausole indicate, anche se non ne ha
-    ancora. Ogni clausola si alloca una volta sola: una sottovoce («3.5.3.4 b) f)») con la sua clausola, una
-    clausola contenuta in una sezione anch'essa nel file attraverso la sezione, una già allocata alla funzione
-    resta com'è. Reimportando lo stesso file le funzioni esistenti (riconosciute per nome nel dominio) non si
+  - funzioni di sistema → sezioni, clausole e punti di una clausola (es. 3.4.1.2 a), sotto la clausola); dalla
+    scheda di una funzione («Importa funzioni da Excel SA-2…») o dal clic destro su «SA-2 Funzioni di sistema»
+    nell'albero («Importa funzioni…») si importa il catalogo delle funzioni ipotizzate dai team (un foglio per
+    dominio): ogni funzione va nel dominio del suo foglio con un ID generato da ATLAS (gli ID del file non si
+    importano) ed è allocata alle clausole indicate, anche se non ne ha ancora. Ogni clausola si alloca una volta
+    sola: una sottovoce («3.5.3.4 b) f)») con la sua clausola (un punto scritto da solo, come «3.4.1.2 a)», resta il
+    punto), una clausola contenuta in una sezione anch'essa nel file attraverso la sezione, una già allocata alla
+    funzione resta com'è. Reimportando lo stesso file le funzioni esistenti (riconosciute per nome nel dominio) non si
     sovrascrivono: si allineano le loro clausole e si eliminano le funzioni non più nel file. Prima di applicare,
     l'anteprima mostra cosa cambia nel modello, funzione per funzione e clausola per clausola, con la spunta
     «Applica» per ogni funzione;

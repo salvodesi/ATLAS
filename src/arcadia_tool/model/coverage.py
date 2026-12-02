@@ -4,6 +4,8 @@ at the level of the system functions (SA-2, which trace it or a part containing 
 (SA-4, derived from it or from a part containing it)."""
 from dataclasses import dataclass, field
 
+from arcadia_tool.model.schema import SECTION_TYPES
+
 COUNTED_TYPES = ("Requisito",)  # the clauses: list items and table rows go with them, sections and titles group
 REPORT_CATEGORIES = ("Bordo", "Definizione")
 DOMAIN, FUNCTION, DERIVED = "domain", "function", "derived"
@@ -69,12 +71,13 @@ class SectionCoverage(Coverage):
         self.section = section
 
 
-NOT_DERIVABLE = ("Capitolo", "Sezione")  # chapters and sections (three numbers, e.g. 3.8.1) group the clauses
+# Chapters, sections (3.8.1) and sub-sections (headings over clauses, 3.4.2.2) group the clauses.
+NOT_DERIVABLE = ("Capitolo",) + SECTION_TYPES
 
 
 def derivable(item):
     """Requirements (SA-4) can be derived from the SRS item: from every clause (3.8.1.1), its sub-clauses, list
-    items and table rows; not from chapters and sections."""
+    items and table rows; not from chapters, sections and sub-sections."""
     return item is not None and item.kind == "requirement" and item.get("item_type") not in NOT_DERIVABLE
 
 
