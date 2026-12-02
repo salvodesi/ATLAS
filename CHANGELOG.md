@@ -6,6 +6,15 @@ l'altra.
 
 ## [Non rilasciato]
 
+## [0.20.1] - 2026-12-02
+
+Contiene tutte le novità della 0.20.0, descritte sotto: la 0.20.0 non è stata pubblicata con i pacchetti di
+installazione, perché un test dipendeva dai font installati e non passava sul server di compilazione.
+
+### Corretto
+- **Test della barra in alto indipendente dai font.** Le larghezze dei pulsanti sono misurate invece che scritte nel
+  test.
+
 ## [0.20.0] - 2026-12-02
 
 ### Aggiunto
@@ -1673,7 +1682,8 @@ Prima versione pubblicata su GitLab.
 - Nome ATLAS (Arcadia Traceability, Logical Architecture Software), icona e logo.
 - Installer Windows e archivio Linux. La pipeline GitLab esegue i test e compila la versione Linux.
 
-[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.20.0...main
+[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.20.1...main
+[0.20.1]: https://github.com/salvodesi/ATLAS/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/salvodesi/ATLAS/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/salvodesi/ATLAS/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/salvodesi/ATLAS/compare/v0.18.2...v0.19.0

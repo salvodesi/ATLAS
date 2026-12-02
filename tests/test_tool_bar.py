@@ -129,12 +129,11 @@ def test_main_window_keeps_every_button_with_its_text(app, tmp_path):
         resized(app, window, width)
         assert hidden(rows) == [], width
         assert with_text(rows), width
-    resized(app, window, 1920)
+    resized(app, window, 3000)
     assert len(rows.rows()) == 1
-    resized(app, window, 1366)  # the first row as full as it can be
+    full = one_row_width(rows)  # the widths depend on the font: measured, not written here
+    resized(app, window, full - 10)  # the first row as full as it can be, the rest on the second one
     first, second = rows.rows()
-    assert first[0] is window.new_action and window.branches_action in first
-    assert second[0] is window.receive_action
-    resized(app, window, 1024)
-    assert len(rows.rows()) == 2
+    assert first[0] is window.new_action and second[-1] is window.notifications_action
+    assert rows.actions().index(second[0]) > rows.actions().index(first[-1])  # in their order
     window.close()
