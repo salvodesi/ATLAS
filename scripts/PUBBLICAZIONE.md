@@ -1,15 +1,19 @@
 # Pubblicare una nuova versione di ATLAS
 
-Tutti i comandi sono per **PowerShell su Windows** e si lanciano dalla cartella del progetto. Negli esempi la nuova
-versione è `0.9.5`.
+I comandi si lanciano dalla cartella del progetto; quelli indicati per PowerShell valgono su Windows, ma da Linux o
+macOS si fanno gli stessi passi con `git` (commit, tag, push). Negli esempi la nuova versione è `0.9.5`.
+
+Con il push del tag, il workflow di GitHub fa tutto il resto: esegue i test, costruisce il pacchetto Linux, l'app
+macOS e l'**installer Windows**, li allega alla release e ne scrive le note (istruzioni di installazione e novità dal
+CHANGELOG). I passi 3 e 6 servono solo per pubblicare l'installer compilato sul proprio PC Windows.
 
 ## Cosa serve
 
 - L'ambiente Python del progetto in `.venv`.
-- [Inno Setup 6](https://jrsoftware.org/isinfo.php), per l'installer Windows.
+- Solo per i passi 3 e 6: [Inno Setup 6](https://jrsoftware.org/isinfo.php), per l'installer Windows.
 - La chiave SSH per GitHub: `%APPDATA%\RFI\ARCADIA Tool\keys\sa.desimone_ed25519`.
-- Un token GitHub *fine-grained* per `salvodesi/ATLAS`, con **Contents** e **Actions** in lettura e scrittura. Lo chiede
-  una finestra durante la release e non viene salvato.
+- Solo per il passo 6: un token GitHub *fine-grained* per `salvodesi/ATLAS`, con **Contents** e **Actions** in lettura
+  e scrittura. Lo chiede una finestra durante la release e non viene salvato.
 
 ## 1. Aggiorna versione e CHANGELOG
 
@@ -40,7 +44,9 @@ In `CHANGELOG.md`:
 
 Richiede circa 5-10 minuti. Se un test fallisce, fermati e correggi prima di proseguire.
 
-## 3. Crea l'installer
+## 3. Crea l'installer (facoltativo)
+
+Il workflow di GitHub lo crea da solo. Per provarlo prima sul proprio PC:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
@@ -73,10 +79,17 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe scripts\github_push.py "$env:APPDATA\RFI\ARCADIA Tool\keys\sa.desimone_ed25519"
 ```
 
-Invia `main` e tutti i tag, senza forzare. Con il push del tag parte da solo il workflow di GitHub che esegue i test e
-costruisce il pacchetto Linux e l'app macOS (Apple Silicon, `scripts/build_macos.sh`), allegandoli alla release.
+Invia `main` e tutti i tag, senza forzare. Da Linux basta `git push origin main v0.9.5`. Con il push del tag parte da
+solo il workflow di GitHub che esegue i test e costruisce il pacchetto Linux, l'app macOS (Apple Silicon,
+`scripts/build_macos.sh`) e l'installer Windows (`scripts/build.ps1`), allegandoli alla release. Le note della release
+comprendono le novità di tutte le versioni dall'ultima pubblicata, comprese quelle rimaste senza release.
 
-## 6. Pubblica la release
+Per compilare e allegare i pacchetti di un tag già inviato (ad esempio dopo una correzione del workflow): su
+<https://github.com/salvodesi/ATLAS/actions>, workflow «CI», «Run workflow», con il tag (es. `v0.9.5`).
+
+## 6. Pubblica la release dal PC Windows (facoltativo)
+
+Solo se si vuole allegare l'installer compilato sul proprio PC invece di quello del workflow: lo sostituisce.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\github_release.py 0.9.5
@@ -93,12 +106,13 @@ Per aggiungere alle note un avviso valido solo per questa versione, scrivilo in 
 
 ## 7. Controlla il risultato
 
-Il pacchetto Linux arriva dopo qualche minuto. Controlla su
+I pacchetti arrivano dopo una decina di minuti. Controlla su
 <https://github.com/salvodesi/ATLAS/actions> che il workflow sia riuscito, e nella pagina della release che ci siano
-quattro file:
+sei file:
 
 - `ATLAS-Setup-0.9.5.exe` e `ATLAS-Setup-0.9.5.exe.sha256`
 - `ATLAS-0.9.5-linux-x86_64.tar.gz` e `ATLAS-0.9.5-linux-x86_64.tar.gz.sha256`
+- `ATLAS-0.9.5-macos-arm64.zip` e `ATLAS-0.9.5-macos-arm64.zip.sha256`
 
 L'aggiornamento automatico cerca i file con esattamente questi nomi: gli utenti dalla 0.7.0 in poi ricevono la nuova
 versione solo quando la release è pubblicata e l'installer è allegato.

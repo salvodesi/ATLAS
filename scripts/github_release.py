@@ -1,7 +1,9 @@
 """GitHub release of a version (its tag already pushed), with the Windows installer; the Linux archive is attached by the
 workflow on the push of the tag. Notes: how to install, the optional notes file, the section of the version in the
 CHANGELOG. The token is asked in a password field and only kept in memory.
-  python scripts/github_release.py <version> [notes file]      (see scripts/PUBBLICAZIONE.md)"""
+  python scripts/github_release.py <version> [notes file]      (see scripts/PUBBLICAZIONE.md)
+The workflow of GitHub builds the installer itself and only asks for the text of the notes (no token, no window):
+  python scripts/github_release.py --notes <version> <output file> [--since <last published version>] [notes file]"""
 import hashlib
 import json
 import re
@@ -10,8 +12,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-
-from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit
 
 REPO = "salvodesi/ATLAS"
 API = f"https://api.github.com/repos/{REPO}"
@@ -26,7 +26,22 @@ def section(version):
     return match.group(1).strip()
 
 
-def notes(version, installer, linux, extra, mac=None):
+def numbers(version):
+    return tuple(int(n) for n in version.lstrip("v").split("."))
+
+
+def news(version, since=None):
+    """The section of the version in the CHANGELOG and, with «since» (the last version published with a release),
+    those of the versions in between, tagged but never published (e.g. 0.20.0, released as 0.20.1)."""
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    versions = [version]
+    if since:
+        versions += [v for v in re.findall(r"^## \[(\d+(?:\.\d+)+)\]", changelog, re.M)
+                     if numbers(since) < numbers(v) < numbers(version)]
+    return "\n\n".join(f"## Novità della {v}\n\n{section(v)}" for v in versions)
+
+
+def notes(version, installer, linux, extra, mac=None, since=None):
     sha = hashlib.sha256(installer.read_bytes()).hexdigest()
     return f"""> **ATLAS è ancora in corso di sviluppo**: funzionalità, formato dei progetti e interfaccia possono cambiare.
 
@@ -67,21 +82,41 @@ verificare…»). Per aprirla, una volta sola:
 In alternativa, dal Terminale: `xattr -dr com.apple.quarantine /Applications/ATLAS.app`. Gli aggiornamenti
 successivi si installano da ATLAS (*Info › Verifica aggiornamenti…*) senza chiedere di nuovo.
 
-## Novità della {version}
-
-{section(version)}
+{news(version, since)}
 """
 
 
-def main():
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
-    version = sys.argv[1]
-    extra = Path(sys.argv[2]).read_text(encoding="utf-8").strip() + "\n\n" if len(sys.argv) > 2 else ""
-    assets = ROOT / "dist" / "installer"
-    installer = assets / f"ATLAS-Setup-{version}.exe"
+def extra_notes(path):
+    return Path(path).read_text(encoding="utf-8").strip() + "\n\n" if path else ""
+
+
+def built_installer(version):
+    installer = ROOT / "dist" / "installer" / f"ATLAS-Setup-{version}.exe"
     if not installer.is_file():
         sys.exit(f"Manca {installer}: esegui prima scripts\\build.ps1")
+    return installer
+
+
+def write_notes(version, output, args):
+    """The notes only, for the workflow (it publishes them with its own token)."""
+    since = None
+    if args[:1] == ["--since"]:
+        since, args = args[1] or None, args[2:]
+    text = notes(version, built_installer(version), f"ATLAS-{version}-linux-x86_64.tar.gz",
+                 extra_notes(args[0] if args else None), since=since)
+    Path(output).write_text(text, encoding="utf-8")
+
+
+def main():
+    if len(sys.argv) >= 4 and sys.argv[1] == "--notes":
+        return write_notes(sys.argv[2], sys.argv[3], sys.argv[4:])
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit
+
+    version = sys.argv[1]
+    extra = extra_notes(sys.argv[2] if len(sys.argv) > 2 else None)
+    installer = built_installer(version)
     linux = f"ATLAS-{version}-linux-x86_64.tar.gz"
     body_text = notes(version, installer, linux, extra)  # before the token: a mistake here asks for nothing
 

@@ -1,10 +1,12 @@
 # Crea l'eseguibile con PyInstaller e, se Inno Setup e' installato, l'installer Windows.
 #   .\scripts\build.ps1            -> dist\ATLAS\ATLAS.exe (+ installer dist\installer\ATLAS-Setup-<versione>.exe)
 #   .\scripts\build.ps1 -NoInstaller
-param([switch]$NoInstaller)
+# $env:PYTHON sceglie l'interprete (default: il venv di sviluppo), come nel workflow di GitHub. -RequireInstaller: senza
+# Inno Setup e' un errore (nel workflow), non un avviso.
+param([switch]$NoInstaller, [switch]$RequireInstaller)
 
 $root = Split-Path -Parent $PSScriptRoot
-$python = "$root\.venv\Scripts\python.exe"
+$python = if ($env:PYTHON) { $env:PYTHON } else { "$root\.venv\Scripts\python.exe" }
 Set-Location $root
 
 & $python -m PyInstaller --noconfirm --clean --windowed `
@@ -26,6 +28,7 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if (-not $iscc) {
+    if ($RequireInstaller) { throw "Inno Setup 6 non trovato" }
     Write-Warning "Inno Setup 6 non trovato: creato solo dist\ATLAS. Installare Inno Setup per generare l'installer."
     return
 }
