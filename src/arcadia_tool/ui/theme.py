@@ -26,6 +26,7 @@ STATUS_STYLES = (
     (("con modifiche",), "#0F766E", "#CCFBF1"),  # the decision of the DA: «Accolta con modifiche»
     (("approvat", "decisa", "chiusa", "eseguibile", "accolt"), "#166534", "#DCFCE7"),
     (("concordat",), "#0F766E", "#CCFBF1"),
+    (("feedback",), "#0369A1", "#E0F2FE"),  # «Richiesta feedback»: the DA waits for the opinion of some teams
     (("revision", "rivist", "commenti"), "#92400E", "#FEF3C7"),
     (("propost",), "#1E40AF", "#DBEAFE"),
     (("analizzare",), "#5B21B6", "#EDE9FE"),

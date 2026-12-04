@@ -13,7 +13,8 @@ from arcadia_tool.model.schema import (ADR_ALLOCATION, ADR_DELETE_DOMAIN, ADR_DE
 from arcadia_tool.model.teams import person_key
 
 PROPOSED, IN_REVIEW, REVIEWED, DECIDED = "Proposta", "In revisione DA", "Revisionato DA", "Decisa"
-OPEN = (PROPOSED, IN_REVIEW, REVIEWED, None)  # not decided yet
+FEEDBACK = "Richiesta feedback"  # the DA asked some teams for their opinion before deciding (see model.feedback)
+OPEN = (PROPOSED, IN_REVIEW, FEEDBACK, REVIEWED, None)  # not decided yet
 
 # Not among the other fields of a type (see common_fields): its identification, and the ADR linked (chosen in the
 # tool, not in the templates of the teams).
@@ -608,7 +609,8 @@ def outcome(adr):
 
 # The states of an ADR not approved (approved: decided, or accepted by the DA, also with changes), as the SRS list
 # shows them: its status while open, with the comments of the DA, rejected by the DA, superseded.
-NOT_APPROVED_STATES = ("Proposta", "In revisione DA", "Revisionato DA", "Commenti DA", "Respinta", "Superata")
+NOT_APPROVED_STATES = ("Proposta", "In revisione DA", "Richiesta feedback", "Revisionato DA", "Commenti DA", "Respinta",
+                       "Superata")
 
 
 def adr_state(adr):
@@ -926,11 +928,13 @@ def open_reallocations(model, item):
             and a.get("da_decision") != "Respinta" and item in realloc_items(model, a)]
 
 
-def reallocation_pending(model, adr):
+def reallocation_pending(model, adr, applied=False):
     """The SRS items of a reallocation decided and not applied to the model (e.g. decided before ATLAS applied them,
-    or setting the status by hand), unless a decided reallocation gave them the domain they have now."""
+    or setting the status by hand), unless a decided reallocation gave them the domain they have now. applied: those
+    of a reallocation applied that no longer have its domain (e.g. an integration of two branches that took the ADR
+    approved from one and the domains given back by the approval cancelled from the other)."""
     if adr.kind != "adr" or adr.get("adr_type") not in REALLOC_TYPES or adr.get("status") != DECIDED \
-            or adr.get("realloc_applied") or adr.get("da_decision") == "Respinta" \
+            or bool(adr.get("realloc_applied")) != applied or adr.get("da_decision") == "Respinta" \
             or reallocation_problems(model, adr):
         return []
     primary = adr.get("primary_proposed")
@@ -996,6 +1000,7 @@ def approve_sharing(project, adr, today=None):
     if problems:
         raise ValueError(" ".join(problems))
     before, changed = shared_contributors(model, adr), []
+    record = {"items": {}, "derived": {}}  # what changes, to put back if the approval is cancelled
     for item, added in sharing_preview(model, adr):
         if not added:
             continue
@@ -1003,14 +1008,17 @@ def approve_sharing(project, adr, today=None):
         previous = item.copy()
         item.set("contributing_domains", [*(part.get("contributing_domains") or [] if part is not None else []),
                                           *added])
+        record["items"][item.uuid] = [previous.get("contributing_domains"), item.get("contributing_domains")]
         changed += [item, *(project.update(item, previous) or [])]
     for derived, domain in derived_moves(model, adr):
         previous = derived.copy()
         derived.set("domain", domain)
+        record["derived"][derived.uuid] = [previous.get("domain"), domain]
         changed += [derived, *(project.update(derived, previous) or [])]
     previous = adr.copy()
     adr.set("share_applied", True)
     adr.set("contributors_before_share", before)
+    adr.set("share_before", record)
     _decide(project, adr, previous, today)
     return list({e.uuid: e for e in changed}.values())
 
@@ -1198,14 +1206,17 @@ def approve_derived(project, adr, today=None):
     if problems:
         raise ValueError(" ".join(problems))
     target, before, changed = adr.get("derived_domain_proposed"), derived_domains_current(model, adr), []
+    record = {}  # what changes, to put back if the approval is cancelled
     for derived in derived_items(model, adr):
         previous = derived.copy()
         derived.set("domain", target)
         derived.set("domain_adr", adr.uuid)
+        record[derived.uuid] = [previous.get("domain"), previous.get("domain_adr")]
         changed += [derived, *(project.update(derived, previous) or [])]
     previous = adr.copy()
     adr.set("derived_applied", True)
     adr.set("derived_domains_before", before)
+    adr.set("derived_before", record)
     _decide(project, adr, previous, today)
     return list({e.uuid: e for e in changed}.values())
 
@@ -1225,3 +1236,118 @@ def derived_owner_domain(model, derived):
     if derived.get("domain_adr") and model.get(derived.get("domain_adr")) is not None and derived.get("domain"):
         return derived.get("domain")
     return derived_current_domain(model, derived)
+
+
+# --- the approval cancelled by the Design Authority -----------------------------------------------------------------
+
+# Approvals that are not cancelled: the domain created (or deleted) may already be used by the work of the teams; a
+# new ADR undoes them.
+NOT_REVERTIBLE = (ADR_NEW_DOMAIN, ADR_DELETE_DOMAIN)
+
+
+def approved(adr):
+    return adr is not None and adr.kind == "adr" and outcome(adr) == APPROVED
+
+
+def revertible(adr):
+    """An approved ADR whose approval the Design Authority may cancel («Annulla approvazione…»)."""
+    return approved(adr) and adr.get("adr_type") not in NOT_REVERTIBLE
+
+
+def reopened_decision(previous, adr):
+    """An ADR decided whose status goes back to an open one in the change from `previous` to `adr`: its approval is
+    cancelled, and what it applied to the model is put back (see revert_decision)."""
+    return previous is not None and adr.kind == "adr" and previous.get("status") == DECIDED \
+        and adr.get("status") in OPEN
+
+
+def revert_sharing(model, adr):
+    """The sharing reopened: the clauses get back the contributors they had (those not changed since), the derived
+    requirements their domain. [(element, element before)] of those changed."""
+    changed = []
+    record = adr.get("share_before") or {}
+    for uuid, (before, after) in (record.get("items") or {}).items():
+        item = model.get(uuid)
+        if item is not None and list(item.get("contributing_domains") or []) == list(after or []):
+            previous = item.copy()
+            item.set("contributing_domains", before or None)
+            changed.append((item, previous))
+    for uuid, (before, after) in (record.get("derived") or {}).items():
+        derived = model.get(uuid)
+        if derived is not None and derived.get("domain") == after:
+            previous = derived.copy()
+            derived.set("domain", before)
+            changed.append((derived, previous))
+    for name in ("share_applied", "contributors_before_share", "share_before"):
+        adr.set(name, None)
+    return changed
+
+
+def revert_derived(model, adr):
+    """The assignment reopened: the derived requirements still assigned by it get back their domain."""
+    changed = []
+    for uuid, (domain, by) in (adr.get("derived_before") or {}).items():
+        derived = model.get(uuid)
+        if derived is not None and derived.get("domain_adr") == adr.uuid:
+            previous = derived.copy()
+            derived.set("domain", domain)
+            derived.set("domain_adr", by)
+            changed.append((derived, previous))
+    for name in ("derived_applied", "derived_domains_before", "derived_before"):
+        adr.set(name, None)
+    return changed
+
+
+def revert_decision(model, adr):
+    """The ADR reopened (see reopened_decision): what its approval applied to the model is put back (the elements not
+    changed since), its decision is no longer «Accolta». [(element, element before)] of those changed."""
+    kind = adr.get("adr_type")
+    if kind in REALLOC_TYPES:
+        return revert_reallocation(model, adr)
+    changed = revert_sharing(model, adr) if kind == ADR_SHARED else revert_derived(model, adr) \
+        if kind == ADR_DERIVED else []
+    if adr.get("da_decision") in ("Accolta", "Accolta con modifiche"):
+        adr.set("da_decision", None)
+    return changed
+
+
+def revert_preview(model, adr):
+    """What cancelling the approval puts back, as lines for the user: [(text, done)], done False for what stays as it
+    is (changed by another decision since)."""
+    kind, lines = adr.get("adr_type"), []
+
+    def name(uuid):  # a domain: «DF01 Trackside»
+        element = model.get(uuid) if uuid else None
+        return model.label(element) if element is not None else "nessun dominio"
+
+    if kind in REALLOC_TYPES and adr.get("realloc_applied"):
+        for item, back, still in reallocation_revert_preview(model, adr):
+            lines.append((f"{item.get('id') or model.label(item)} → {name(back)}", still))
+    elif kind == ADR_SHARED:
+        record = adr.get("share_before") or {}
+        for uuid, (before, after) in (record.get("items") or {}).items():
+            item = model.get(uuid)
+            if item is not None:
+                still = list(item.get("contributing_domains") or []) == list(after or [])
+                lines.append((f"{item.get('id')}: contributori → {', '.join(name(d) for d in before or []) or 'quelli della sezione'}",
+                              still))
+        for uuid, (before, after) in (record.get("derived") or {}).items():
+            derived = model.get(uuid)
+            if derived is not None:
+                lines.append((f"{derived.get('id') or model.label(derived)} → {name(before)}",
+                              derived.get("domain") == after))
+    elif kind == ADR_DERIVED:
+        for uuid, (domain, _by) in (adr.get("derived_before") or {}).items():
+            derived = model.get(uuid)
+            if derived is not None:
+                lines.append((f"{derived.get('id') or model.label(derived)} → {name(domain)}",
+                              derived.get("domain_adr") == adr.uuid))
+    return lines
+
+
+def record_revert(adr, user_name, reason, today=None, decision=None):
+    """The approval cancelled, written in the ADR: when, who, why, the decision it had (by default its outcome)."""
+    rows = list(adr.get("approval_reverts") or [])
+    rows.append({"date": f"{(today or date.today()):%d/%m/%Y}", "by": user_name or "", "reason": reason.strip(),
+                 "decision": decision or adr.get("da_decision") or adr.get("status") or ""})
+    adr.set("approval_reverts", rows)

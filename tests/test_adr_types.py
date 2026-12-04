@@ -300,8 +300,8 @@ def test_the_date_of_the_decision_is_set_by_the_tool(app, tmp_path):
         p.update(adr)
         assert adr.get("decision_date") is None
     from arcadia_tool.model.adr import can_approve
-    assert KINDS_BY_NAME["adr"].field("status").options == ("Proposta", "In revisione DA", "Revisionato DA", "Decisa",
-                                                              "Superata")
+    assert KINDS_BY_NAME["adr"].field("status").options == ("Proposta", "In revisione DA", "Richiesta feedback",
+                                                              "Revisionato DA", "Decisa", "Superata")
     assert all(can_approve(Element("adr", values={"adr_type": ADR_NEW_DOMAIN, "status": s}))
                for s in ("In revisione DA", "Revisionato DA"))
     assert decision_date_of(Element("adr", values={"status": "Decisa"}), today=date(2026, 1, 2)) == "02/01/2026"

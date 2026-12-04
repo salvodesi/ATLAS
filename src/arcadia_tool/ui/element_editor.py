@@ -529,6 +529,7 @@ class StatusPicker(QPushButton):
         self.states, self.current = list(options), current
         if current and current not in self.states:  # e.g. written by an earlier version
             self.states.append(current)
+        self.setObjectName("statusButton")
         self.setMinimumWidth(150)
         self.setToolTip("Scegli lo stato della scheda")
         self.clicked.connect(lambda _=False: self.choose())
@@ -537,8 +538,9 @@ class StatusPicker(QPushButton):
     def _restyle(self):
         fg, bg = status_colors(self.current)
         self.setText(self.current or "Nessuno stato")
-        self.setStyleSheet(f"QPushButton {{ background:{bg}; color:{fg}; border:1px solid {bg}; border-radius:12px;"
-                           " padding:3px 12px; font-weight:600; }")
+        # Only this button (by its name): the window to choose the state is its child, and its buttons stay plain.
+        self.setStyleSheet(f"QPushButton#statusButton {{ background:{bg}; color:{fg}; border:1px solid {bg}; "
+                           "border-radius:12px; padding:3px 12px; font-weight:600; }")
 
     def value(self):
         return self.current
@@ -905,6 +907,104 @@ class ElementEditor(QScrollArea):
         self._build()
         QMessageBox.information(self, "Approva ADR", f"ADR approvata: voci spostate al dominio {short(primary)}.")
 
+    # --- the feedback of the teams, the approval cancelled (see model.feedback, ui.feedback) ----------------------
+
+    def _feedback_buttons(self, element):
+        """«Richiedi nuovo feedback…», «Annulla approvazione…» (the DA), «Esprimi parere…» (a member asked)."""
+        from arcadia_tool.model import feedback as fb
+        from arcadia_tool.model.adr import OPEN, approved
+
+        if element.kind != "adr" or self.project.model.get(element.uuid) is None:
+            return ()
+        user = self.user_of() if self.user_of else None
+        da = self.approver is not None and bool(self.approver())
+        result = []
+        if da and fb.requests(element) and element.get("status") in OPEN:
+            button = QPushButton(icon("mdi6.account-question-outline"), "Richiedi nuovo feedback…")
+            button.setToolTip("Design Authority: chiedi di nuovo il parere ai team (gli stessi o altri), ad esempio "
+                              "dopo una modifica dell'ADR")
+            button.clicked.connect(lambda _=False: self.request_feedback())
+            result.append(button)
+        if da and approved(element):
+            button = QPushButton(icon("mdi6.undo-variant"), "Annulla approvazione…")
+            button.setToolTip("Design Authority: riapri l'ADR; ciò che l'approvazione ha applicato al modello torna "
+                              "com'era")
+            button.clicked.connect(lambda _=False: self.revert_approval())
+            result.append(button)
+        if fb.may_answer(self.project.model, element, user):
+            waiting = fb.waiting_for(self.project.model, element, user) is not None
+            button = QPushButton(icon("mdi6.comment-check-outline", "white" if waiting else None),
+                                 "Esprimi parere…")
+            button.setProperty("primary", waiting)
+            button.setToolTip("La Design Authority chiede il parere del tuo team su questa ADR")
+            button.clicked.connect(lambda _=False: self.give_opinion())
+            result.append(button)
+        return result
+
+    @local_change
+    def request_feedback(self):
+        """The DA asks for feedback again: whom (filled with the last recipients), and the ADR in «Richiesta
+        feedback»."""
+        from arcadia_tool.model import feedback as fb
+        from arcadia_tool.ui.feedback import ask_recipients
+
+        element = self.element
+        chosen = ask_recipients(self, self.project.model, element, again=True)
+        if chosen is None:
+            return
+        user = self.user_of() if self.user_of else None
+        previous = element.copy()
+        fb.add_request(element, chosen[0], chosen[1], by=getattr(user, "full_name", "") or "")
+        self._apply_now(element, previous)
+        QMessageBox.information(self, "Richiesta feedback", "Richiesta salvata: arriva ai team con la propagazione "
+                                "dell'ADR sui loro rami (o quando ricevono le versioni del ramo).")
+
+    @local_change
+    def revert_approval(self):
+        """The DA cancels the approval: why, then the ADR back to «In revisione DA» (what it applied put back, see
+        model.adr.revert_decision)."""
+        from arcadia_tool.model.adr import IN_REVIEW, record_revert
+        from arcadia_tool.ui.feedback import ask_revert
+
+        element = self.element
+        reason = ask_revert(self, self.project.model, element)
+        if reason is None:
+            return
+        user = self.user_of() if self.user_of else None
+        previous = element.copy()
+        record_revert(element, getattr(user, "full_name", "") or "", reason)
+        element.set("status", IN_REVIEW)
+        self._apply_now(element, previous)
+
+    @local_change
+    def give_opinion(self):
+        """A member of a team asked: their opinion, as a message of the discussion (saved at once, alone)."""
+        from arcadia_tool.model import feedback as fb
+        from arcadia_tool.ui.busy import save_project
+        from arcadia_tool.ui.feedback import OpinionDialog
+
+        element, model = self.element, self.project.model
+        user = self.user_of() if self.user_of else None
+        request = fb.last_request(element)
+        team = fb.asked_as(model, element, user, request)
+        if team is None:
+            return
+        dialog = OpinionDialog(model, element, team, request, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        message = fb.answer(self.project, element, user, dialog.stance(), dialog.message())
+        save_project(self, self.project, {message.uuid})  # alone: the changes in progress of the sheet are not saved
+        self._discussion_changed()
+
+    def _apply_now(self, element, previous):
+        """A change of the ADR made by an action of its sheet: in the model and saved, with what it changes."""
+        changed = self.project.update(element, previous) or []
+        self.draft = element.copy()
+        for e in [element, *changed]:
+            self.element_changed.emit(e)
+        self.saved.emit()  # the project is saved
+        self._build()
+
     @local_change
     def save_changes(self):
         """«Salva»: the draft becomes the element in the model; the project is then saved (signal saved). False if it
@@ -922,7 +1022,8 @@ class ElementEditor(QScrollArea):
             return False
         if not self._sections_of_the_team_confirmed():
             return False
-        if self.dirty and not confirm_reopened(self, self.project.model, self.element, self.draft):
+        if self.dirty and not confirm_status_change(self, self.project, self.user_of() if self.user_of else None,
+                                                    self.element, self.draft):
             return False
         if self.dirty:
             moved = self._single_design_authority()
@@ -1212,6 +1313,13 @@ class ElementEditor(QScrollArea):
                 continue  # no empty image card on items without a figure
             if f.type in (MAP, TABLE, IMAGE):
                 outer.addWidget(self._field_card(f, element))
+        if element.kind == "adr":  # the requests of feedback of the DA, the answers, the approvals cancelled
+            from arcadia_tool.ui.feedback import feedback_card
+            shown = feedback_card(self.project.model, element)
+            if shown is not None:
+                frame, inner = card("Feedback dei team e annullamenti")
+                inner.addWidget(shown)
+                outer.addWidget(frame)
         if element.kind in ("adr", "clarification") and not self.unsaved_new and \
                 self.project.model.get(element.uuid) is not None:  # its discussion (not of a new sheet yet)
             from arcadia_tool.ui.discussion import DiscussionCard
@@ -1334,6 +1442,7 @@ class ElementEditor(QScrollArea):
                     "la missione, il team e le sezioni proposti")
                 self.approve_button.clicked.connect(lambda _=False: self.approve())
                 buttons = (self.approve_button, self.modify_button)
+            buttons = (*self._feedback_buttons(element), *buttons)
         for button in buttons:
             button.setProperty("keepEnabled", True)
             top.addWidget(button)
@@ -1357,8 +1466,15 @@ class ElementEditor(QScrollArea):
         check found the problem. Unknown or hidden fields shown elsewhere: their card, else the top of the sheet."""
         if self.element is None:
             return
+        if field and field.startswith("msg:"):  # a message of the discussion (e.g. one tagging the user)
+            discussion = self.widgets.get(DISCUSSION)
+            box = getattr(discussion, "boxes", {}).get(field[4:])
+            if box is not None:
+                QTimer.singleShot(0, lambda: self._highlight(box))
+                return
+            field = DISCUSSION
         target = self.widgets.get(field)
-        schema_field = self.element.schema.field(field) if field and field != SRS_CARD else None
+        schema_field = self.element.schema.field(field) if field and not field.startswith("@") else None
         if target is None and schema_field is not None and schema_field.hidden:
             target = self.widgets.get(SRS_CARD)  # e.g. the SRS items of a function, the parent of a derived one
         if target is None:
@@ -2343,6 +2459,10 @@ class ElementEditor(QScrollArea):
         if f.type == TEXT:  # free text with styles (bold, lists…), stored as Markdown
             w = RichTextEdit(value or "")
             w.changed.connect(self._changed)
+            if self.element.kind == "adr":  # tags of the DA, the teams and their members («@»), see model.mentions
+                from arcadia_tool.ui.mentions import attach, mention_button
+                w.mentions = attach(w, model)
+                w.toolbar.layout().addWidget(mention_button(w.mentions))
             return w, w.markdown
         if f.type == INT:
             w = QSpinBox(maximum=100000)
@@ -2692,28 +2812,11 @@ class ElementWindow(QDialog):
             super().reject()
 
 
-def confirm_reopened(parent, model, previous, adr):
-    """An approved reallocation reopened (its status back to an open one): the user is told which SRS items go back
-    to their domains, done on saving (see model.adr.revert_reallocation). True: the change is to save."""
-    from arcadia_tool.model.adr import reallocation_revert_preview, reopened_reallocation
-
-    if not reopened_reallocation(previous, adr):
-        return True
-    rows = reallocation_revert_preview(model, previous)
-    back = [f"• {item.get('id') or model.label(item)} → {model.label_of(domain) if domain else 'nessun dominio'}"
-            for item, domain, still in rows if still]
-    kept = [item.get("id") or model.label(item) for item, _domain, still in rows if not still]
-    text = (f"L'ADR {previous.get('id') or ''} era approvata e la riallocazione è applicata al modello. Riaprendola "
-            "(stato «" + (adr.get("status") or "nessuno") + "») la decisione viene annullata al salvataggio: le voci "
-            "tornano ai domini che avevano prima.")
-    if back:
-        text += "\n\n" + "\n".join(back[:15]) + (f"\n• e altre {len(back) - 15}" if len(back) > 15 else "")
-    if kept:
-        text += ("\n\nRestano come sono, perché un'altra decisione le ha cambiate dopo: " + ", ".join(kept[:10])
-                 + (" …" if len(kept) > 10 else ""))
-    text += "\n\nL'esito della DA «Accolta» viene tolto. Salvare?"
-    return QMessageBox.question(parent, "Riapertura di un'ADR approvata", text, QMessageBox.Yes | QMessageBox.No,
-                                QMessageBox.No) == QMessageBox.Yes
+def confirm_status_change(parent, project, user, previous, adr):
+    """The status of an ADR changed (asking for feedback, approving, cancelling the approval): see
+    ui.feedback.confirm_status_change. True: the change is to save."""
+    from arcadia_tool.ui.feedback import confirm_status_change as confirm
+    return confirm(parent, project, user, previous, adr)
 
 
 def resolve_unsaved(editor, parent, what=None):

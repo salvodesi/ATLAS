@@ -357,13 +357,20 @@ def test_the_sheet_asks_before_reopening(app, tmp_path, monkeypatch):
     editor = ElementEditor()
     editor.edit(p, decision)
     editor.start_editing()
-    asked = []
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or QMessageBox.No)
+    from arcadia_tool.model.adr import revert_preview
+    from arcadia_tool.ui import feedback as ui
+
+    # The window of the approval cancelled says what goes back, and asks why (cancelled: nothing saved).
+    assert revert_preview(p.model, decision) == [("3.8.1.4 → DF01 Uno", True)]
+    window = ui.RevertDialog(p.model, decision, revert_preview(p.model, decision))
+    assert any("3.8.1.4 → DF01 Uno" in label.text() for label in window.findChildren(ui.QLabel))
+    window.deleteLater()
+    monkeypatch.setattr(ui, "ask_revert", lambda *a: None)
     editor.draft.set("status", "In revisione DA")
     editor.dirty = True
     assert editor.save_changes() is False and e["clause"].get("primary_domain") == e["df4"].uuid
-    assert "3.8.1.4 → DF01 Uno" in asked[0]
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    monkeypatch.setattr(ui, "ask_revert", lambda *a: "Parere contrario del team")
     editor.save_changes()
     assert decision.get("status") == "In revisione DA" and not e["clause"].get("primary_domain")
+    assert decision.get("approval_reverts")[0]["reason"] == "Parere contrario del team"
     editor.deleteLater()

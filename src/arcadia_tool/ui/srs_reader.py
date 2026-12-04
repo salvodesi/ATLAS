@@ -160,7 +160,8 @@ PROPOSED_STATUS = "Proposta"
 ADR_STATUS_COLORS = {PROPOSED_STATUS: ("#B45309", "#FEF3C7"), "In revisione DA": ("#1D4ED8", "#DBEAFE"),
                      "Commenti DA": ("#0E7490", "#E0F5F9"), "Respinta": ("#B42318", "#FEE4E2"),
                      "Superata": ("#5B6B7C", "#F1F3F6"),
-                     "Revisionato DA": ("#7C3AED", "#F3EEFF"), None: ("#5B6B7C", "#F1F3F6")}
+                     "Revisionato DA": ("#7C3AED", "#F3EEFF"), "Richiesta feedback": ("#0369A1", "#E0F2FE"),
+                     None: ("#5B6B7C", "#F1F3F6")}
 # The requests for clarification (X-2) about an item: a badge too, «CQ-01 - Aperta», coloured as their state.
 CQ_STATUS_COLORS = {"Aperta": ("#0F766E", "#CCFBF1"), "Chiusa": ("#5B6B7C", "#F1F3F6")}
 ADR_BADGE_MAX = 230  # the widest an ADR badge makes the column of the categories
@@ -377,7 +378,7 @@ class ItemDelegate(QStyledItemDelegate):
         badge_box, chip_h = None, self.metrics["chip"].height() + 8
         room = 0
         if badges:
-            want = sum(self.metrics["chip"].horizontalAdvance(t) + 22 for t, _p in badges) + ACTION_GAP * (len(badges) - 1)
+            want = sum(self.metrics["chip"].horizontalAdvance(b[0]) + 22 for b in badges) + ACTION_GAP * (len(badges) - 1)
             room = min(want, body_width // 2)
         placed, y = [], top
         for n, (key, colour, text) in enumerate(self._blocks(element)):

@@ -978,10 +978,10 @@ class Project:
         self._deleted.pop(element.uuid, None)
         ensure_row_keys(element)  # e.g. a step added to the path of a chain: its key, by which the views know it
         reverted = []
-        if element.kind == "adr":  # a reallocation approved, reopened: its decision undone (see model.adr)
-            from arcadia_tool.model.adr import reopened_reallocation, revert_reallocation
-            if reopened_reallocation(previous, element):
-                reverted = revert_reallocation(self.model, element)
+        if element.kind == "adr":  # an ADR approved, reopened: what its approval applied undone (see model.adr)
+            from arcadia_tool.model.adr import reopened_decision, revert_decision
+            if reopened_decision(previous, element):
+                reverted = revert_decision(self.model, element)
         if element.kind == "adr":  # the date of the decision: set when it is decided (see model.adr)
             from arcadia_tool.model.adr import decision_date_of
             element.set("decision_date", decision_date_of(element))

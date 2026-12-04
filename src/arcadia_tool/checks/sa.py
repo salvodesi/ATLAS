@@ -230,6 +230,17 @@ def a4_reallocation_not_applied(ctx):
                              "applicarla con «Applica la riallocazione» nella scheda dell'ADR.", pending)
 
 
+@check("A4-13", "ADR di riallocazione applicata con voci non più al dominio deciso", "A", "A4, X-1")
+def a4_reallocation_undone(ctx):
+    for adr in ctx.of("adr"):
+        undone = reallocation_pending(ctx.model, adr, applied=True)
+        if undone:
+            yield issue(adr, f"Approvata e applicata, ma {ctx.labels(undone)} non ha più il dominio deciso, senza "
+                             "un'altra ADR che lo spieghi: può succedere integrando un ramo in cui la DA ha annullato "
+                             "l'approvazione. La DA verifica quale decisione vale: «Annulla approvazione…» o di nuovo "
+                             "«Approva».", undone)
+
+
 @check("A4-11", "Clausola che richiama una clausola di un altro dominio o ne dipende", "A", "A4, SA-5")
 def a4_refers_other_domain(ctx):
     from arcadia_tool.model.adr import principal_of

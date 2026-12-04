@@ -1471,8 +1471,9 @@ class MainWindow(QMainWindow):
             return
         previous = element.copy()
         element.set("status", status)
-        from arcadia_tool.ui.element_editor import confirm_reopened
-        if not confirm_reopened(self, self.project.model, previous, element):  # an approved reallocation reopened
+        from arcadia_tool.ui.element_editor import confirm_status_change
+        # only the DA asks for feedback (whom to ask), approves, cancels an approval (why): see ui.feedback
+        if not confirm_status_change(self, self.project, self.user, previous, element):
             element.values = previous.values
             if page is not None:
                 QTimer.singleShot(0, page.reload)

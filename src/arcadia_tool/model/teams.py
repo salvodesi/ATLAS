@@ -174,7 +174,11 @@ def main_denied(model, user, main):
 DA_ONLY_KINDS = {"team": "creare, modificare ed eliminare i team",
                  "requirement": "importare, modificare ed eliminare le voci SRS"}
 # Fields of other sheets changed only by them: who works on a domain, the decision on an ADR. (what they do)
-DA_ONLY_FIELDS = {"domain": ("team", "referent"), "adr": ("da_decision", "da_notes")}
+DA_ONLY_FIELDS = {"domain": ("team", "referent"),
+                  "adr": ("da_decision", "da_notes", "feedback_requests", "feedback_recipients", "approval_reverts")}
+# The states that only the members of the DA set, and leave: asking for feedback, deciding (approving, and cancelling
+# the approval by reopening the ADR), on any branch.
+DA_ONLY_STATUSES = {"adr": ("Richiesta feedback", "Decisa")}
 DA_ONLY_WHAT = {"domain": "assegnare i domini ai team e sceglierne il referente",
                 "adr": "decidere sulle ADR (esito e osservazioni)"}
 
@@ -194,6 +198,24 @@ def edit_denied(model, user, kind, field=None):
     what = DA_ONLY_KINDS.get(kind) or DA_ONLY_WHAT[kind]
     return (f"Solo i membri della Design Authority ({name}) possono {what}. Se ne fai parte, comunica alla DA "
             "l'ID del tuo account (Utente › Modifica account), che lo indica nella tua riga del team.")
+
+
+def status_denied(model, user, kind, before, after):
+    """Why the user may not change the status of a sheet from `before` to `after`, or None: the states of
+    DA_ONLY_STATUSES are set and left only by the members of the Design Authority (while no DA team has members yet,
+    by anyone)."""
+    states = DA_ONLY_STATUSES.get(kind, ())
+    if (before or None) == (after or None) or (before not in states and after not in states):
+        return None
+    da = design_authority(model)
+    if da is None or not member_rows(da) or (user is not None and is_member(da, user)):
+        return None
+    name = " ".join(str(v) for v in (da.get("id"), da.get("name")) if v)
+    state = after if after in states else before
+    return (f"Solo i membri della Design Authority ({name}) possono "
+            + ("chiedere un feedback ai team" if state == "Richiesta feedback" else
+               "approvare un'ADR o annullarne l'approvazione")
+            + f" (stato «{state}»).")
 
 
 # --- who may open the project ------------------------------------------------------------------------------------

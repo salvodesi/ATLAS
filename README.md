@@ -5,7 +5,7 @@
 <p align="center">
   <b>Arcadia Traceability, Logical Architecture Software</b><br>
   Strumento desktop di modellazione ARCADIA per l'EVC ERTMS di bordo<br>
-  <sub>RFI - Ricerca e Sviluppo - Sviluppo Sistemi · versione 0.20.1</sub>
+  <sub>RFI - Ricerca e Sviluppo - Sviluppo Sistemi · versione 0.21.0</sub>
 </p>
 
 > [!WARNING]
@@ -63,8 +63,20 @@ repository serve solo per scaricare e pubblicare le versioni.
     voce risulta esclusa solo quando l'ADR è salvata.
   - **Più voci:** la stessa ADR può escluderne altre, aggiunte dalla sua scheda.
 - Ogni ADR ha il team e il membro proponente e una sezione «Decisione della DA», con l'esito e le osservazioni,
-  modificabile solo dalla DA. Gli stati sono Proposta, In revisione DA, Revisionato DA, Decisa e Superata. Una
-  riallocazione può riguardare più clausole, purché della stessa sezione.
+  modificabile solo dalla DA. Gli stati sono Proposta, In revisione DA, Richiesta feedback, Revisionato DA, Decisa e
+  Superata. Una riallocazione può riguardare più clausole, purché della stessa sezione.
+- **Richiesta feedback:** prima di decidere, la DA può chiedere il parere dei team. Sceglie lo stato «Richiesta
+  feedback» e, al salvataggio, indica i team (proposti: i destinatari dell'ADR) e, se vuole, solo alcuni loro membri;
+  senza membri la richiesta va a tutto il team. «Richiedi nuovo feedback…» (solo DA) chiede di nuovo, agli stessi o
+  ad altri. I destinatari ricevono una notifica quando l'ADR arriva sul loro ramo e rispondono con «Esprimi
+  parere…» (Favorevole, Contrario, Osservazioni e motivazione): il parere è un messaggio della discussione e arriva
+  alla DA con l'integrazione del ramo del team. La scheda mostra le richieste, chi ha risposto e come.
+- **Annulla approvazione…** (solo DA, su qualsiasi ramo): l'ADR approvata torna «In revisione DA», con un motivo
+  obbligatorio che resta nella scheda, e ciò che l'approvazione aveva applicato torna com'era (domini delle voci
+  riallocate, contributori delle clausole condivise, dominio dei requisiti derivati), tranne ciò che un'altra
+  decisione ha cambiato dopo. Nuovo dominio ed eliminazione di dominio non si annullano: serve una nuova ADR. I team
+  coinvolti ricevono una notifica. Gli stati «Richiesta feedback» e «Decisa» li impostano e li tolgono solo i membri
+  della DA.
 - L'elenco X-1 mostra team, membro proponente, domini impattati, stato e decisione della DA, ordinabile con un clic sulle intestazioni.
   Le schede di dominio e di funzione elencano le ADR che le riguardano, con «Nuova ADR…» per crearne una.
 - La Design Authority approva un'ADR di nuovo dominio con «Approva e crea il dominio»: ATLAS crea il dominio con
@@ -92,6 +104,10 @@ repository serve solo per scaricare e pubblicare le versioni.
   a un messaggio precedente e file allegati. Il messaggio si salva subito e arriva ai colleghi con Pubblica e
   Invia; l'albero indica i messaggi nuovi. L'autore modifica o elimina i propri messaggi, la DA può nasconderli e
   la discussione si chiude quando la DA approva l'ADR o la CQ è chiusa.
+- **Menzioni:** con «@» (o «Menziona…») si menzionano la Design Authority, un team o un suo membro, nelle
+  osservazioni della DA, negli altri campi di testo delle ADR (le motivazioni…) e nei messaggi delle discussioni. Chi è menzionato (tutti i membri, per un team) riceve una
+  notifica «Menzione» quando la modifica arriva sul suo ramo e apre il progetto: aprendola dalle Notifiche si arriva al
+  campo o al messaggio della menzione, evidenziato.
 - «Esporta ADR aperte…» nell'elenco X-1 salva in Excel le ADR non ancora decise (ID, descrizione, team
   proponente, stato); lo stesso registro è anche un template (`Template_X-1.00_Registro_ADR_aperte.xlsx`).
 - **Progetto › Genera › Schede Arcadia** scrive in Excel gli artefatti SA-1…SA-7 e le ADR scelti in **Progetto ›

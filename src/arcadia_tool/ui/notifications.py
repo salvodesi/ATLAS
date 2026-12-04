@@ -22,8 +22,9 @@ ALL = "all"
 
 
 class NotificationsDialog(QDialog):
-    """The notifications of the user. open_requested: the uuid of the ADR or CQ to show (the window closes)."""
-    open_requested = Signal(str)
+    """The notifications of the user. open_requested: the uuid of the ADR or CQ to show (the window closes), and
+    where in its sheet (the field of a tag, «msg:<uuid>» a message; "" the sheet)."""
+    open_requested = Signal(str, str)
     changed = Signal()  # marked read or unread
 
     def __init__(self, project, user, parent=None):
@@ -162,6 +163,6 @@ class NotificationsDialog(QDialog):
             return
         if chosen[0].unread:
             n.mark_read(self.project, self.user, chosen[0])
-        self.open_requested.emit(chosen[0].subject)
+        self.open_requested.emit(chosen[0].subject, chosen[0].target)
         self.accept()
 

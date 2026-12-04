@@ -472,7 +472,7 @@ def test_the_list_to_show_the_items_with_an_adr_in_a_state(app, tmp_path):
     combo = reader.adr_view
     shown = lambda: [x.get("id") for x in reader.model.elements]
     assert [combo.itemText(i) for i in range(combo.count())] == [
-        "Tutte", "Proposta (1)", "In revisione DA (0)", "Revisionato DA (1)", "Commenti DA (1)",
+        "Tutte", "Proposta (1)", "In revisione DA (0)", "Richiesta feedback (0)", "Revisionato DA (1)", "Commenti DA (1)",
         "Superata (0)"]  # not «Accolta» nor «Accolta con modifiche», nor «Respinta»
     assert combo.currentData() is None and "3.14.4.3" in shown()  # «Tutte»: every item
     combo.setCurrentIndex(combo.findData("Proposta"))
@@ -649,3 +649,24 @@ def test_the_requests_for_clarification_about_an_item_are_badges_of_its_row(app,
     assert not reader.grab().isNull()  # drawn
     window._set_project(None)
     window.close()
+
+
+def test_a_sub_section_shows_the_domain_of_its_section(app, tmp_path):
+    """A sub-section (3.14.4.5, a heading over clauses) without domains of its own: the principal domain of the
+    section containing it, grey, right of its title (a badge with what it means: measured like the others)."""
+    from PySide6.QtCore import QRect
+
+    p, e = build(tmp_path)
+    df = p.new_element("domain", id="DF02", name="Brake")
+    e["sec"].set("primary_domain", df.uuid)
+    sub = p.new_element("requirement", id="3.14.4.5", item_type="Titolo", parent=e["sec"].uuid, title="Sub")
+    window = MainWindow()
+    window._set_project(p)
+    window.open_srs_reader()
+    app.processEvents()
+    reader = window.reader
+    badges = reader._domain_badges(sub)
+    assert len(badges) == 1 and badges[0][1] == "inherited" and "3.14.4" in badges[0][2]
+    *_, height = reader.delegate._layout(sub, QRect(0, 0, 900, 0))
+    assert height > 0
+    p.close()

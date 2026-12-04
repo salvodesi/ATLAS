@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QInp
 
 from arcadia_tool.documents.values import plain
 from arcadia_tool.model import discussions as d
+from arcadia_tool.model.feedback import STANCE_COLORS
+from arcadia_tool.model.mentions import emphasized
 from arcadia_tool.model.teams import memberships
 from arcadia_tool.ui.busy import save_project
 from arcadia_tool.ui.element_editor import card
@@ -54,8 +56,10 @@ class DiscussionCard(QWidget):
         if not messages:
             self.body.addWidget(QLabel("Nessun messaggio: avvia la discussione scrivendo qui sotto.",
                                        objectName="muted"))
+        self.boxes = {}  # uuid of a message → its box (to reveal it, see ElementEditor.reveal)
         for m in messages:
-            self.body.addWidget(self._message(m))
+            self.boxes[m.uuid] = self._message(m)
+            self.body.addWidget(self.boxes[m.uuid])
         denied = d.write_denied(model, subject, user)
         if denied:
             note = QLabel(denied, objectName="muted")
@@ -86,7 +90,19 @@ class DiscussionCard(QWidget):
             head += " · non ancora pubblicato"
         title = QLabel(head, objectName="formLabel")
         title.setToolTip(team.get("name") if team else "")
-        layout.addWidget(title)
+        if m.get("stance") and not m.get("deleted"):  # the opinion of a team asked for feedback by the DA
+            fg, bg = STANCE_COLORS.get(m.get("stance"), (MUTED, "#F1F3F6"))
+            stance = QLabel(f"Parere: {m.get('stance')}")
+            stance.setStyleSheet(f"color: {fg}; background: {bg}; font-weight: 600; padding: 1px 6px; "
+                                 "border-radius: 3px;")
+            stance.setToolTip("Risposta alla richiesta di feedback della Design Authority")
+            row = QHBoxLayout()
+            row.addWidget(title)
+            row.addWidget(stance)
+            row.addStretch()
+            layout.addLayout(row)
+        else:
+            layout.addWidget(title)
         answered = model.get(m.get("reply_to")) if m.get("reply_to") else None
         if answered is not None:
             quote = QLabel(f"In risposta a {answered.get('author') or 'un messaggio'}: «"
@@ -101,7 +117,7 @@ class DiscussionCard(QWidget):
         elif hidden and not da:
             text = QLabel("Messaggio nascosto dalla Design Authority.", objectName="muted")
         else:
-            text = QLabel(m.get("text") or "")
+            text = QLabel(emphasized(m.get("text") or ""))  # the tags («@[FBK]») in bold
             text.setTextFormat(Qt.MarkdownText)
             if hidden:
                 text.setStyleSheet(f"color: {MUTED};")
@@ -199,7 +215,7 @@ class DiscussionCard(QWidget):
         reply_row.addWidget(self.cancel_reply)
         self.text = QPlainTextEdit()
         self.text.setPlaceholderText("Scrivi un messaggio… (si può usare la formattazione Markdown: **grassetto**, "
-                                     "elenchi con «-»)")
+                                     "elenchi con «-»; con «@» menzioni la DA, un team o un suo membro)")
         self.text.setFixedHeight(90)
         self.text.textChanged.connect(self._update)
         self.team = QComboBox()
@@ -207,6 +223,8 @@ class DiscussionCard(QWidget):
             self.team.addItem(self.project.model.label(t), t.uuid)
         self.team.setToolTip("Il team per cui scrivi")
         self.team.setVisible(self.team.count() > 1)
+        from arcadia_tool.ui.mentions import attach as attach_mentions, mention_button
+        self.mentions = attach_mentions(self.text, self.project.model)
         attach = QPushButton(icon("mdi6.paperclip"), "Allega file…")
         attach.clicked.connect(lambda _c=False: self.attach())
         self.attached = QLabel(objectName="muted")
@@ -220,6 +238,7 @@ class DiscussionCard(QWidget):
         self.send_button.clicked.connect(lambda _c=False: self.send())
         buttons = QHBoxLayout()
         buttons.addWidget(attach)
+        buttons.addWidget(mention_button(self.mentions))
         buttons.addWidget(self.attached, 1)
         buttons.addWidget(self.clear_files)
         buttons.addWidget(self.team)

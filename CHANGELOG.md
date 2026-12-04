@@ -6,6 +6,43 @@ l'altra.
 
 ## [Non rilasciato]
 
+## [0.21.0] - 2026-12-04
+
+### Aggiunto
+- **Richiesta feedback ai team prima della decisione.** Nuovo stato delle ADR «Richiesta feedback»: la DA lo sceglie e,
+  al salvataggio, indica a quali team chiedere il parere (proposti i team destinatari dell'ADR) e, se vuole, solo a
+  quali loro membri; senza membri la richiesta va a tutto il team.
+  - «Richiedi nuovo feedback…», visibile solo alla DA, chiede di nuovo il parere, agli stessi team o ad altri. Le
+    richieste precedenti restano nella scheda con le loro risposte.
+  - I destinatari ricevono la notifica «Feedback richiesto» quando l'ADR arriva sul loro ramo; resta da leggere finché
+    non rispondono (o la segnano come letta).
+  - «Esprimi parere…» nella scheda dell'ADR: Favorevole, Contrario o Osservazioni, con la motivazione. Il parere è un
+    messaggio della discussione e arriva alla DA con l'integrazione del ramo del team, anche se più team rispondono
+    in parallelo.
+  - La sezione «Feedback dei team e annullamenti» della scheda mostra le richieste, chi ha risposto e come, chi manca.
+- **Annulla approvazione…** (solo DA, su qualsiasi ramo): l'ADR torna «In revisione DA» con un motivo obbligatorio,
+  registrato nella scheda. Ciò che l'approvazione aveva applicato torna com'era: domini delle voci riallocate,
+  contributori delle clausole condivise e dominio dei requisiti derivati (questi ultimi due per le approvazioni fatte
+  da questa versione in poi). I team coinvolti ricevono la notifica «Approvazione annullata». Nuovo dominio ed
+  eliminazione di dominio non si annullano.
+- **Menzioni con «@»** della DA, di un team o di un suo membro nelle osservazioni della DA, negli altri campi di
+  testo delle ADR (le motivazioni…) e nei messaggi delle discussioni: scrivendo dopo la «@» la lista si restringe
+  a chi corrisponde. Chi è menzionato riceve una notifica «Menzione», anche se l'ADR non riguarda il suo team;
+  aprendola dalle Notifiche si arriva al campo o al messaggio della menzione, evidenziato (anche le notifiche degli
+  altri messaggi portano al messaggio).
+- **Verifica A4-13:** ADR di riallocazione approvata e applicata con voci che non hanno più il dominio deciso, ad
+  esempio dopo l'integrazione di un ramo in cui la DA ha annullato l'approvazione.
+
+### Modificato
+- Gli stati «Richiesta feedback» e «Decisa» delle ADR li impostano e li tolgono solo i membri della Design Authority:
+  prima un membro di un team poteva riaprire un'ADR decisa e annullarne gli effetti sul proprio ramo.
+
+### Corretto
+- Le Voci SRS non si aprivano (errore) con una sotto-sezione senza domini propri dentro una sezione con dominio
+  principale: il badge del dominio ereditato non veniva misurato.
+- I pulsanti «Annulla» e «Scegli» della finestra «Stato» prendevano il colore dello stato corrente della scheda (ad
+  esempio verdi con «Decisa»).
+
 ## [0.20.1] - 2026-12-02
 
 Contiene tutte le novità della 0.20.0, descritte sotto: la 0.20.0 non è stata pubblicata con i pacchetti di
@@ -1682,7 +1719,8 @@ Prima versione pubblicata su GitLab.
 - Nome ATLAS (Arcadia Traceability, Logical Architecture Software), icona e logo.
 - Installer Windows e archivio Linux. La pipeline GitLab esegue i test e compila la versione Linux.
 
-[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.20.1...main
+[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.21.0...main
+[0.21.0]: https://github.com/salvodesi/ATLAS/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/salvodesi/ATLAS/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/salvodesi/ATLAS/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/salvodesi/ATLAS/compare/v0.19.0...v0.19.1

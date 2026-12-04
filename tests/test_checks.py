@@ -238,6 +238,9 @@ MUTATIONS = {
     "A4-04": lambda g: g.cl3142.set("primary_domain", domain(g, "DF09").uuid),
     "A4-10": lambda g: g.add("adr", id="ADR-091", title="Spostamento", adr_type="Riallocazione di sezione o clausola",
                              status="Decisa", realloc_item=[g.cl3142.uuid], primary_proposed=domain(g, "DF09").uuid),
+    "A4-13": lambda g: g.add("adr", id="ADR-092", title="Spostamento", adr_type="Riallocazione di sezione o clausola",
+                             status="Decisa", realloc_applied=True, realloc_item=[g.cl3142.uuid],
+                             primary_proposed=domain(g, "DF09").uuid),
     "A4-11": lambda g: g.cl3142.set("links", [{"type": "Richiama", "target": g.add(
         "requirement", id="3.6.1.1", item_type="Requisito", primary_domain=domain(g, "DF09").uuid).uuid}]),
     "A4-12": lambda g: g.cl3142.set("links", [{"type": "Include", "target": "0" * 32}]),

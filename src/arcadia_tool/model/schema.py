@@ -597,10 +597,11 @@ KINDS = (
         # Written when the deletion is approved: the domain is no longer in the model, its name stays here.
         Field("deleted_domain_label", "Dominio eliminato", section="Identificazione", by_tool=True,
               when=("adr_type", (ADR_DELETE_DOMAIN,))),
-        # «In revisione DA»: the Design Authority is examining it; «Revisionato DA»: it has examined it. Both still
-        # open, not decided.
-        Field("status", "Stato", ENUM, ("Proposta", "In revisione DA", "Revisionato DA", "Decisa", "Superata"),
-              significant=True),
+        # «In revisione DA»: the Design Authority is examining it; «Richiesta feedback»: it asked some teams (or some
+        # of their members) for their opinion before deciding (see model.feedback); «Revisionato DA»: it has examined
+        # it. All still open, not decided. «Richiesta feedback» and «Decisa» are set and left only by the DA.
+        Field("status", "Stato", ENUM, ("Proposta", "In revisione DA", "Richiesta feedback", "Revisionato DA",
+                                        "Decisa", "Superata"), significant=True),
         # The ADR can be many: chosen in a window with search and ticks, not in a drop-down list.
         Field("superseded_by", "Superata da", REF, ref_kinds=("adr",), picker=True, section="Identificazione"),
         # Other ADR this one refers to, chosen with ticks among all the ADR (every type, under «Superata da»).
@@ -628,6 +629,19 @@ KINDS = (
         # model.teams).
         Field("da_decision", "Esito della decisione DA", ENUM, DA_DECISIONS, section=DA_DECISION),
         Field("da_notes", "Osservazioni DA", TEXT, section=DA_DECISION),
+        # The requests of feedback of the DA (see model.feedback), the newest last: one row per request, and one row
+        # per team asked (members: the names of those asked; none: the whole team). Written by the tool, shown in the
+        # section of the decision of the DA.
+        Field("feedback_requests", "Richieste di feedback", TABLE, columns=(
+            Column("request", "Richiesta"), Column("date", "Data"), Column("by", "Richiesta da"),
+            Column("note", "Nota")), hidden=True),
+        Field("feedback_recipients", "Destinatari del feedback", TABLE, columns=(
+            Column("request", "Richiesta"), Column("team", "Team", REF, ref_kinds=("team",)),
+            Column("members", "Membri")), hidden=True),
+        # The approvals cancelled by the DA (the ADR reopened): when, who, why, the decision it had.
+        Field("approval_reverts", "Approvazioni annullate", TABLE, columns=(
+            Column("date", "Data"), Column("by", "Annullata da"), Column("reason", "Motivo"),
+            Column("decision", "Esito annullato")), hidden=True),
         _adr_except(Field("consequences", "Conseguenze", TEXT), ADR_NEW_DOMAIN, ADR_DELETE_DOMAIN, ADR_MERGE_DOMAINS, ADR_SPLIT_DOMAIN, ADR_DOMAIN_SCOPE, ADR_SECTION, ADR_ALLOCATION, ADR_FUNCTION, ADR_OWNER, ADR_IMPLEMENTATION, ADR_PRODUCT_OPTION, ADR_EXCLUSION, ADR_SHARED, ADR_UNMAPPED, ADR_DERIVED),
         _adr_except(Field("review_when", "Da rivedere quando", TEXT), ADR_NEW_DOMAIN, ADR_DELETE_DOMAIN, ADR_MERGE_DOMAINS, ADR_SPLIT_DOMAIN, ADR_DOMAIN_SCOPE, ADR_SECTION, ADR_ALLOCATION, ADR_FUNCTION, ADR_OWNER, ADR_IMPLEMENTATION, ADR_PRODUCT_OPTION, ADR_EXCLUSION, ADR_SHARED, ADR_DERIVED),
         # --- details of the type (see ADR_TYPES) ---------------------------------------------------------
@@ -729,6 +743,9 @@ KINDS = (
         Field("share_applied", "Condivisione applicata", BOOL, hidden=True, when=("adr_type", (ADR_SHARED,))),
         Field("contributors_before_share", "Contributori prima dell'approvazione", REFS, ref_kinds=("domain",),
               hidden=True, when=("adr_type", (ADR_SHARED,))),
+        # {"items": {uuid: [own contributors before, after]}, "derived": {uuid: [domain before, after]}}: what the
+        # approval changed, to put back if it is cancelled (see model.adr.revert_sharing).
+        Field("share_before", "Valori prima dell'approvazione", MAP, hidden=True, when=("adr_type", (ADR_SHARED,))),
         # Clauses assigned to no domain on purpose, declared by a team: the clauses, the sections containing them and
         # their principal domains (read from the model), the reason (proposed from the category of chapter 9), the
         # explanation. Never deduced by the tool.
@@ -750,6 +767,8 @@ KINDS = (
         Field("derived_applied", "Assegnazione applicata", BOOL, hidden=True, when=("adr_type", (ADR_DERIVED,))),
         Field("derived_domains_before", "Domini prima dell'approvazione", REFS, ref_kinds=("domain",), hidden=True,
               when=("adr_type", (ADR_DERIVED,))),
+        # {uuid: [domain before, ADR that assigned it before]}: to put back if the approval is cancelled.
+        Field("derived_before", "Valori prima dell'approvazione", MAP, hidden=True, when=("adr_type", (ADR_DERIVED,))),
 
         _adr(Field("function", "Funzione di sistema", REF, ref_kinds=("system_function",)), ADR_FUNCTION,
              ADR_PRODUCT_OPTION),
@@ -830,6 +849,9 @@ KINDS = (
         Field("edited", "Modificato il"),
         Field("deleted", "Eliminato dall'autore", BOOL),
         Field("hidden_by_da", "Nascosto dalla Design Authority", BOOL),
+        # The opinion of a team asked for feedback by the DA (see model.feedback): the request it answers, and how.
+        Field("feedback_request", "Risposta alla richiesta di feedback", hidden=True),
+        Field("stance", "Parere", ENUM, ("Favorevole", "Contrario", "Osservazioni")),
     )),
     # Who read an ADR, recorded up to the version 0.9.4: no longer written or shown. Kept so that the projects with
     # these files open as before.

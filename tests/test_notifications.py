@@ -186,7 +186,7 @@ def test_the_bell_the_panel_the_alert_the_sheet_and_the_tree(app, tmp_path, monk
     n.mark_unread(p, window.user, n.collect(p, window.user)[0])
     dialog.fill()
     opened = []
-    dialog.open_requested.connect(opened.append)
+    dialog.open_requested.connect(lambda uuid, target: opened.append(uuid))
     dialog.open(dialog.tree.topLevelItem(0))
     assert opened == [adr.uuid] and n.unread_count(p, window.user) == 0
     # The sheet of the ADR: opening it reads its notification; who read it is not shown.
