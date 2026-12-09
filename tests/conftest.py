@@ -13,13 +13,14 @@ def pytest_sessionfinish(session, exitstatus):
     whether to save, with a real message box)."""
     global _exit_status
     _exit_status = int(exitstatus)
-    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
     from PySide6.QtWidgets import QApplication
     if QApplication.instance() is not None:
         for widget in QApplication.topLevelWidgets():
             # Only the windows of their own: a popup or a dialog with a parent (e.g. the menu of a drop-down list) is
             # deleted with it; deleted on its own too, it may be deleted twice and crash the process (seen on Linux).
-            if widget.parentWidget() is None:
+            # The same for a popup with no parent: the list of a QCompleter, owned (and deleted) by the completer.
+            if widget.parentWidget() is None and widget.windowType() != Qt.Popup:
                 widget.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 

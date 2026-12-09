@@ -77,7 +77,7 @@ def test_the_approval_removes_the_domain_as_chosen(tmp_path):
     assert not e["other"].get("contributing_domains") and not e["other"].get("excluded_domains")
     assert e["team"].get("domains") == [kept]
     adr = e["adr"]
-    assert adr.get("status") == "Decisa" and adr.get("da_decision") == "Accolta" and adr.get("decision_date")
+    assert adr.get("status") == "Decisa" and adr.get("decision_date")
     assert adr.get("deleted_domain_label") == "DF01 Radio" and not can_approve(adr)
     assert {x.uuid for x in changed} >= {e["section"].uuid, e["used"].uuid, e["other"].uuid, e["team"].uuid}
     p.save()

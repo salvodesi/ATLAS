@@ -779,7 +779,10 @@ class Project:
         - A chain had two views, its path and its scenario of exchange (up to 0.14): one view now, drawn either
           way. A scenario showing what a view of its chain shows already is deleted; another one becomes a view of
           the chain drawn as a scenario; one of a chain no longer in the model is deleted (see
-          model.diagrams.merge_scenarios and migration_notes)."""
+          model.diagrams.merge_scenarios and migration_notes).
+        - An ADR had «Esito della decisione DA» (up to 0.21): its status says it now. «Respinta» becomes the status
+          «Respinta»; «Accolta» and «Accolta con modifiche» the status «Decisa» (the changes asked are in
+          «Osservazioni DA»); «Commenti DA» is told by the observations of the DA."""
         from arcadia_tool.model import chains
         from arcadia_tool.model import diagrams as dg
         for chain in self.model.of_kind("functional_chain"):
@@ -823,6 +826,17 @@ class Project:
             if cited:
                 adr.set("srs_items", list(dict.fromkeys(cited)))
                 self.update(adr)
+        from arcadia_tool.model.adr import DECIDED, DISMISSED, OPEN
+        for adr in self.model.of_kind("adr"):  # «Esito della decisione DA»: the status
+            outcome = adr.values.get("da_decision")
+            if outcome is None:
+                continue
+            if outcome == "Respinta" and adr.get("status") != "Superata":
+                adr.set("status", DISMISSED)
+            elif outcome in ("Accolta", "Accolta con modifiche") and adr.get("status") in OPEN:
+                adr.set("status", DECIDED)
+            adr.set("da_decision", None)
+            self.update(adr)
         for adr in self.model.of_kind("adr"):  # «Data e decisore» (a text): its date, the decider is the DA
             text = adr.values.get("date_decider")
             if text is None:
@@ -977,11 +991,18 @@ class Project:
         self._touch(element.uuid)
         self._deleted.pop(element.uuid, None)
         ensure_row_keys(element)  # e.g. a step added to the path of a chain: its key, by which the views know it
-        reverted = []
+        reverted, created = [], None
         if element.kind == "adr":  # an ADR approved, reopened: what its approval applied undone (see model.adr)
-            from arcadia_tool.model.adr import reopened_decision, revert_decision
+            from arcadia_tool.model.adr import (ADR_NEW_DOMAIN, created_domain_fate, record_function_from,
+                                                reopened_decision, revert_decision)
             if reopened_decision(previous, element):
+                if element.get("adr_type") == ADR_NEW_DOMAIN:  # the domain created: deleted if nothing uses it
+                    domain, reasons = created_domain_fate(self.model, previous)
+                    created = domain if domain is not None and not reasons else None
                 reverted = revert_decision(self.model, element)
+                if created is not None:
+                    element.set("created_domain", None)
+            record_function_from(self.model, element)  # where a function moved goes back, if reopened
         if element.kind == "adr":  # the date of the decision: set when it is decided (see model.adr)
             from arcadia_tool.model.adr import decision_date_of
             element.set("decision_date", decision_date_of(element))
@@ -997,6 +1018,13 @@ class Project:
             changed[item.uuid] = item
             for other in self.update(item, before) or []:
                 changed[other.uuid] = other
+        if created is not None:  # the new domain reopened: the domain it created, now unused, deleted
+            from arcadia_tool.model.domain_deletion import delete_domain
+            others, deleted = delete_domain(self, created, skip={element.uuid})
+            for other in others:
+                changed[other.uuid] = other
+            for uuid in deleted:
+                changed.pop(uuid, None)
         for other in keep_in_step(self.model, element, previous):
             if other.kind == "domain":  # e.g. assigned in the sheet of a team: its referent proposed
                 self._default_referent(other, None)

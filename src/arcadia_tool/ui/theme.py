@@ -34,6 +34,7 @@ STATUS_STYLES = (
     (("bozza",), "#334155", "#E2E8F0"),
 )
 NO_STATUS = ("#374151", "#E5E7EB")
+DA_NOTES_COLOR = "#0E7490"  # the mark of an ADR the Design Authority commented («Osservazioni DA»)
 
 KIND_ICONS = {
     "requirement": "mdi6.file-document-outline",

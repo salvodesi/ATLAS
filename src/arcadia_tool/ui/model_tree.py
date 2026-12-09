@@ -1044,6 +1044,10 @@ class ModelTree(QFrame):
                 from arcadia_tool.model.adr import proposed_title
                 from arcadia_tool.model.element import Element
                 context["title"] = proposed_title(self.project.model, Element("adr", values=dict(context)))
+        if kind == "clarification":  # who asks: the user logged in and their team
+            from arcadia_tool.model.adr import requester_defaults
+            context = {**requester_defaults(self.project.model, self.user_of() if self.user_of else None),
+                       **(context or {})}
         element = self.project.new_element(kind, **(context or {}))
         if kind == "derived_requirement" and element.get("parent"):  # SA-4, or «Deriva requisito da…» of an SRS item
             self.project.record_decomposition(self.project.model.get(element.get("parent")))

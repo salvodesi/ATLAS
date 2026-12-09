@@ -63,7 +63,7 @@ def test_the_design_authority_assigns_them_for_good(tmp_path):
     assert {c.uuid for c in changed} >= {e["derived"].uuid, e["other"].uuid}
     assert e["derived"].get("domain") == e["d2"].uuid and e["other"].get("domain") == e["d2"].uuid
     assert e["derived"].get("domain_adr") == adr.uuid
-    assert adr.get("status") == "Decisa" and adr.get("da_decision") == "Accolta" and adr.get("decision_date")
+    assert adr.get("status") == "Decisa" and adr.get("decision_date")
     assert not can_approve(adr)
     assert derived_domains_current(p.model, adr) == [e["d1"].uuid]  # as they were: the ADR does not change
     previous = e["sf"].copy()

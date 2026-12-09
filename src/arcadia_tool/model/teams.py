@@ -175,12 +175,12 @@ DA_ONLY_KINDS = {"team": "creare, modificare ed eliminare i team",
                  "requirement": "importare, modificare ed eliminare le voci SRS"}
 # Fields of other sheets changed only by them: who works on a domain, the decision on an ADR. (what they do)
 DA_ONLY_FIELDS = {"domain": ("team", "referent"),
-                  "adr": ("da_decision", "da_notes", "feedback_requests", "feedback_recipients", "approval_reverts")}
+                  "adr": ("da_notes", "feedback_requests", "feedback_recipients", "approval_reverts")}
 # The states that only the members of the DA set, and leave: asking for feedback, deciding (approving, and cancelling
 # the approval by reopening the ADR), on any branch.
-DA_ONLY_STATUSES = {"adr": ("Richiesta feedback", "Decisa")}
+DA_ONLY_STATUSES = {"adr": ("Richiesta feedback", "Decisa", "Respinta")}
 DA_ONLY_WHAT = {"domain": "assegnare i domini ai team e sceglierne il referente",
-                "adr": "decidere sulle ADR (esito e osservazioni)"}
+                "adr": "decidere sulle ADR (decisione e osservazioni)"}
 
 
 def edit_denied(model, user, kind, field=None):

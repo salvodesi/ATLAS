@@ -154,11 +154,11 @@ DOMAIN_BADGES = {True: ("#1F5FBF", "#E6F0FF"), False: ("#5B6B7C", "#F1F3F6"),
                  "function": ("#0E7490", "#E0F5F9"), "inherited": ("#5B6B7C", "#F1F3F6"),
                  "derived": ("#7C3AED", "#F3EEFF"), "link": ("#B45309", "#FEF3C7"),
                  "excluded": ("#B42318", "#FEE4E2"), "mixed": ("#9A3412", "#FFEDD5")}
-# The ADR not approved about an item (open, with the comments of the DA, rejected, superseded: see adr_state): a
+# The ADR not approved about an item (open, rejected, superseded: see adr_state): a
 # badge under its categories, «ADR-012 - Proposta», coloured as its state; a click opens it.
 PROPOSED_STATUS = "Proposta"
 ADR_STATUS_COLORS = {PROPOSED_STATUS: ("#B45309", "#FEF3C7"), "In revisione DA": ("#1D4ED8", "#DBEAFE"),
-                     "Commenti DA": ("#0E7490", "#E0F5F9"), "Respinta": ("#B42318", "#FEE4E2"),
+                     "Respinta": ("#B42318", "#FEE4E2"),
                      "Superata": ("#5B6B7C", "#F1F3F6"),
                      "Revisionato DA": ("#7C3AED", "#F3EEFF"), "Richiesta feedback": ("#0369A1", "#E0F2FE"),
                      None: ("#5B6B7C", "#F1F3F6")}

@@ -6,6 +6,49 @@ l'altra.
 
 ## [Non rilasciato]
 
+## [0.22.0] - 2026-12-10
+
+### Aggiunto
+- **Richieste di chiarimento (X-2): titolo, richiedente e membro destinatario.** Nuovi campi della scheda «Titolo»,
+  «Team richiedente» e «Membro richiedente» (compilati alla creazione con l'utente collegato e il suo team) e «Membro
+  destinatario» (facoltativo: senza, la richiesta è per tutto il team). L'elenco delle CQ ha le colonne Titolo, Team e
+  Membro richiedente, Team e Membro destinatario, ordinabili e cercabili. Per le CQ create prima, l'elenco mostra in
+  grigio il team e l'autore del primo messaggio della discussione come richiedente.
+- I messaggi della discussione di una CQ arrivano anche al team richiedente, e personalmente al membro richiedente e
+  al membro destinatario.
+- **Richiesta di riapertura di un'ADR decisa** («Richiedi riapertura…», ogni team, DA compresa): rimette in
+  discussione una decisione accolta o respinta, con il motivo. La richiesta è un messaggio della discussione (arriva
+  alla DA con l'integrazione del ramo, senza conflitti) e una notifica «Riapertura (ADR)». La DA risponde con
+  «Valuta riapertura…»: accettando, l'ADR torna «In revisione DA» e ciò che la decisione ha applicato al modello torna
+  com'era; respingendo, con il motivo, la decisione resta. Richiesta e risposta restano nella scheda, nella sezione
+  «Feedback, riaperture e annullamenti».
+- **Annullamento di una decisione secondo il tipo di ADR** (riapertura accettata o «Annulla approvazione…»), oltre a
+  riallocazioni, condivisioni e requisiti derivati: un **nuovo dominio** riporta le sezioni ai domini di prima ed
+  elimina il dominio creato se nient'altro lo usa (approvazioni da questa versione in poi); lo **spostamento di una
+  funzione** riporta la funzione al dominio da cui è stata spostata. Per gli altri tipi, che ATLAS non applica al
+  modello, la finestra dice cosa riportare a mano.
+- **Stato «Respinta» delle ADR** e indicazione delle **osservazioni della DA**: un'ADR con le osservazioni della DA
+  ha l'etichetta «Osservazioni DA» nell'intestazione della scheda (clic per leggerle), la colonna «Osservazioni DA»
+  nell'elenco X-1 (con il testo nel suggerimento) e nelle tabelle delle ADR delle schede SA-1/SA-2. Le osservazioni
+  scritte su un'ADR aperta arrivano al proponente come notifica.
+- **Discussioni a thread:** «Rispondi» apre il riquadro subito sotto il messaggio e la risposta resta sotto di esso,
+  rientrata e unita da una linea; ogni messaggio ha il cerchio con le iniziali dell'autore, colorato come il suo team.
+
+### Modificato
+- **L'esito della decisione DA è lo stato dell'ADR:** il campo «Esito della decisione DA» non c'è più. All'apertura
+  di un progetto, «Respinta» diventa lo stato «Respinta», «Accolta» e «Accolta con modifiche» lo stato «Decisa»;
+  «Commenti DA» resta detto dalle osservazioni della DA. Un'ADR respinta si può riaprire come una decisa.
+- **La discussione di un'ADR non si chiude mai** (prima si chiudeva all'approvazione): si può scrivere anche su
+  un'ADR decisa, respinta o superata. Quella di una CQ si chiude ancora con la CQ.
+- La discussione ha un aspetto nuovo: messaggi in riquadri separati, autore in grassetto con il team in un'etichetta,
+  «Nuovo» e «Non pubblicato» come etichette, azioni più discrete.
+- Nella scheda delle CQ il destinatario («Team destinatario») è in «Identificazione», con il richiedente.
+- Nella scheda di un'ADR i pulsanti di feedback, riapertura e annullamento sono su una riga propria sotto il titolo.
+
+### Corretto
+- La riapertura di una riallocazione respinta poteva cambiare i domini delle voci, che l'ADR non aveva mai spostato.
+- Il bordo e lo sfondo bianco delle tabelle degli elenchi (X-1, CQ, domini…) non venivano applicati.
+
 ## [0.21.0] - 2026-12-04
 
 ### Aggiunto
@@ -1719,7 +1762,8 @@ Prima versione pubblicata su GitLab.
 - Nome ATLAS (Arcadia Traceability, Logical Architecture Software), icona e logo.
 - Installer Windows e archivio Linux. La pipeline GitLab esegue i test e compila la versione Linux.
 
-[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.21.0...main
+[Non rilasciato]: https://github.com/salvodesi/ATLAS/compare/v0.22.0...main
+[0.22.0]: https://github.com/salvodesi/ATLAS/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/salvodesi/ATLAS/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/salvodesi/ATLAS/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/salvodesi/ATLAS/compare/v0.19.1...v0.20.0

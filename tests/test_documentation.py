@@ -82,8 +82,7 @@ def build(tmp_path):
                                  {"cycle": "C0", "function": sf2.uuid, "what": "Frena"}])
     realloc = p.new_element("adr", title="Spostare 3.4.1.2", adr_type="Riallocazione di sezione o clausola",
                             status="Revisionato DA", realloc_item=[c2.uuid], primary_proposed=d2.uuid,
-                            proposer=t1.uuid, proposer_member="Anna Bianchi", da_decision="Commenti DA",
-                            da_notes="Da rivedere.")
+                            proposer=t1.uuid, proposer_member="Anna Bianchi", da_notes="Da rivedere.")
     decided = p.new_element("adr", title="Una scelta", adr_type="Altro / decisione trasversale", status="Decisa",
                             decision="Si fa così.")
     return p, dict(t1=t1, d1=d1, d2=d2, s1=s1, c1=c1, c2=c2, sf1=sf1, sf2=sf2, ei=ei, fe=fe, derived=derived,
@@ -105,8 +104,8 @@ def test_the_templates_of_the_sa_phases_are_those_of_the_sheets():
 def test_the_template_of_a_reallocation_has_the_decision_of_the_da_in_its_section():
     path = next((ROOT / "Templates").glob("Template_X-1.06_*.xlsx"))
     labels = [row[0] for row in openpyxl.load_workbook(path).active.iter_rows(values_only=True)]
-    assert labels.index("Decisione della DA") < labels.index("Esito della decisione DA") < labels.index(
-        "Osservazioni DA")
+    assert labels.index("Decisione della DA") < labels.index("Osservazioni DA")
+    assert "Esito della decisione DA" not in labels  # the status says it
     assert "Descrizione" not in labels  # no description, options…: only the decision of the DA
 
 
@@ -186,7 +185,7 @@ def test_the_artefacts_are_filled_in_from_the_model(tmp_path):
     assert find(first, "Sezioni o clausole da riallocare") == "3.4.1.2"
     assert find(first, "Dominio principale attuale") == "DF01 Odometria"  # from its section
     assert find(first, "Proponente (membro del team)") == "Anna Bianchi"
-    assert find(first, "Esito della decisione DA") == "Commenti DA" and find(first, "Osservazioni DA") == "Da rivedere."
+    assert find(first, "Osservazioni DA") == "Da rivedere." and find(first, "Stato") == "Revisionato DA"
     assert find(adrs["ADR-002"], "Decisione") == "Si fa così."
 
 

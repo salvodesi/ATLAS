@@ -56,10 +56,14 @@ def test_double_click_on_x2_opens_the_table_of_the_requests(app, tmp_path):
     da, t2 = teams(p)
     clause = p.new_element("requirement", id="3.8.1.1", item_type="Requisito", text="Una clausola")
     second = p.new_element("clarification", problem="Classificazione mancante", recipient=t2.uuid, status="Aperta",
-                           clause=clause.uuid)
+                           clause=clause.uuid, requester=da.uuid, requester_member="Anna Bianchi",
+                           title="Categoria della 3.8.1.1", recipient_member="Mario Rossi")
     first = p.new_element("clarification", problem="Testo ambiguo", recipient=da.uuid, status="Chiusa")
     first.set("id", "CQ-01")
     second.set("id", "CQ-02")
+    # Written before the requester was recorded: the team and the author of the first message, in grey.
+    p.new_element("message", subject=first.uuid, team=t2.uuid, author="Mario Rossi", text="Non è chiaro",
+                  posted="2026-11-30T10:00:00")
     window = MainWindow()
     window.show()
     window._set_project(p)
@@ -69,13 +73,20 @@ def test_double_click_on_x2_opens_the_table_of_the_requests(app, tmp_path):
     assert window.pages.currentWidget() is page and not kind_item.isExpanded()  # a tab, not the branch
     table = page.table
     headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
-    assert headers == ["ID", "Destinatario della richiesta", "Clausola", "Stato", ""]  # the clause before the state
-    rows = [[table.item(r, c).text() for c in range(4)] for r in range(table.rowCount())]
-    assert rows == [["CQ-01", f"{da.get('id')} Architettura (Design Authority)", "", "Chiusa"],
-                    ["CQ-02", f"{t2.get('id')} Odometria", "3.8.1.1", "Aperta"]]
+    # The title; who asks before whom (the team, its member); the clause before the state.
+    assert headers == ["ID", "Titolo", "Team richiedente", "Membro richiedente", "Team destinatario",
+                       "Membro destinatario", "Clausola", "Stato", ""]
+    rows = [[table.item(r, c).text() for c in range(8)] for r in range(table.rowCount())]
+    assert rows == [["CQ-01", "", p.model.label(t2), "Mario Rossi",
+                     f"{da.get('id')} Architettura (Design Authority)", "", "", "Chiusa"],
+                    ["CQ-02", "Categoria della 3.8.1.1", p.model.label(da), "Anna Bianchi", f"{t2.get('id')} Odometria",
+                     "Mario Rossi", "3.8.1.1", "Aperta"]]
     assert "Testo ambiguo" in table.item(0, 0).toolTip()
+    guessed, recorded = table.item(0, 3), table.item(1, 3)
+    assert guessed.font().italic() and "primo messaggio" in guessed.toolTip()
+    assert not recorded.font().italic() and "primo messaggio" not in recorded.toolTip()
     # The buttons are never cut: their column is as wide as they are.
-    assert table.columnWidth(4) >= table.cellWidget(0, 4).sizeHint().width()
+    assert table.columnWidth(8) >= table.cellWidget(0, 8).sizeHint().width()
 
     buttons(page, 1)["Apri"].click()  # the sheet of the request in its tab
     assert window.pages.currentWidget() is window.editors[second.uuid]
@@ -85,9 +96,11 @@ def test_double_click_on_x2_opens_the_table_of_the_requests(app, tmp_path):
     first.set("status", "Aperta")  # changed in its sheet: the table follows
     p.update(first)
     window._element_changed(first)
-    assert table.item(0, 3).text() == "Aperta"
-    page.search.setText("odometria")
+    assert table.item(0, 7).text() == "Aperta"
+    page.search.setText("anna bianchi")  # by who asked too
     assert table.isRowHidden(0) and not table.isRowHidden(1) and page.count.text() == "1 di 2"
+    page.search.setText("categoria della")  # by its title
+    assert table.isRowHidden(0) and not table.isRowHidden(1)
     page.search.setText("3.8.1.1")  # by the number of its clause too
     assert table.isRowHidden(0) and not table.isRowHidden(1)
     page.search.setText("")
@@ -121,7 +134,7 @@ def test_requests_are_created_with_their_recipient_and_deleted(app, tmp_path, mo
     [request] = p.model.of_kind("clarification")
     assert request.get("id") == "CQ-01" and request.get("recipient") == da.uuid
     assert window.editors[request.uuid].editing  # its sheet opened in edit mode
-    assert page.body.currentWidget() is page.table and page.table.item(0, 1).text().endswith("(Design Authority)")
+    assert page.body.currentWidget() is page.table and page.table.item(0, 4).text().endswith("(Design Authority)")
     page.new_button.click()  # «Nuova richiesta», always in the header
     assert len(p.model.of_kind("clarification")) == 2 and page.count.text() == "2 richieste"
     window.pages.setCurrentWidget(page)  # back to the table
@@ -176,7 +189,7 @@ def test_recipients_written_as_text_become_teams(tmp_path):
     assert recipients == [da.uuid, t2.uuid, t2.uuid, None]
     assert reopened.model.get(requests[3].uuid).get("recipient_text") == "ERA / UNISIG"  # kept, shown in the table
     page = ElementListPage(reopened, "clarification")
-    row = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == "ERA / UNISIG")
+    row = next(r for r in range(page.table.rowCount()) if page.table.item(r, 4).text() == "ERA / UNISIG")
     assert row is not None
 
 
@@ -225,14 +238,14 @@ def test_the_list_of_the_adr_is_sorted_by_id_and_by_a_click_on_a_heading(app, tm
     p = Project.create(tmp_path / "p", "Prova")
     t1 = p.new_element("team", id="T1", name="Odometria", members=[{"name": "Luca Neri"}, {"name": "Anna Bianchi"}])
     t2 = p.new_element("team", id="T2", name="Fondazione", members=[{"name": "Marta Verdi"}])
-    for title, team, member, adr_type, status, decision in (
-            ("Prima", t2, "Marta Verdi", "Eliminazione di dominio", "Decisa", "Respinta"),
+    for title, team, member, adr_type, status, notes in (
+            ("Prima", t2, "Marta Verdi", "Eliminazione di dominio", "Respinta", "Il dominio serve"),
             ("Seconda", t1, "Luca Neri", "Altro / decisione trasversale", "Proposta", None),
             ("Terza", None, None, None, "Superata", None),
-            ("Quarta", t1, "Anna Bianchi", "Riallocazione di sezione o clausola", "Revisionato DA", "Accolta")):
+            ("Quarta", t1, "Anna Bianchi", "Riallocazione di sezione o clausola", "Decisa", "Con una modifica")):
         p.new_element("adr", title=title, status=status, **({"proposer": team.uuid} if team else {}),
                       **({"proposer_member": member} if member else {}),
-                      **({"adr_type": adr_type} if adr_type else {}), **({"da_decision": decision} if decision else {}))
+                      **({"adr_type": adr_type} if adr_type else {}), **({"da_notes": notes} if notes else {}))
     for n in range(5, 11):  # ADR-010 after ADR-009, not after ADR-001
         p.new_element("adr", title=f"Altra {n}", status="Proposta")
     page = ElementListPage(p, "adr")
@@ -244,15 +257,16 @@ def test_the_list_of_the_adr_is_sorted_by_id_and_by_a_click_on_a_heading(app, tm
         c = page.columns.index(name)
         return [page.table.item(r, c).text() for r in range(page.table.rowCount())]
     assert ids() == [f"ADR-{n:03d}" for n in range(1, 11)]
-    # The decision of the DA next to the status of the ADR, in colour like it.
-    status, decision = page.columns.index("status"), page.columns.index("da_decision")
-    assert decision == status + 1 and page.table.horizontalHeaderItem(decision).text() == "Decisione DA"
-    assert column("da_decision")[:4] == ["Respinta", "", "", "Accolta"]
-    assert page.table.item(0, decision).foreground().color().name().upper() == "#B42318"
-    assert page.table.item(3, decision).foreground().color().name().upper() == "#166534"
-    assert column("status")[3] == "Revisionato DA"
-    page.sort_by("da_decision")  # in the order of the outcomes: Accolta, …, Respinta; the others last
-    assert column("da_decision")[:2] == ["Accolta", "Respinta"] and ids()[:2] == ["ADR-004", "ADR-001"]
+    # The decision of the DA is the status, in colour; next to it, whether the DA wrote its observations.
+    status, notes = page.columns.index("status"), page.columns.index("da_notes")
+    assert notes == status + 1 and page.table.horizontalHeaderItem(notes).text() == "Osservazioni DA"
+    assert column("status")[:4] == ["Respinta", "Proposta", "Superata", "Decisa"]
+    assert page.table.item(0, status).foreground().color().name().upper() == "#B42318"
+    assert page.table.item(3, status).foreground().color().name().upper() == "#166534"
+    assert column("da_notes")[:4] == ["Sì", "", "", "Sì"]
+    assert "Il dominio serve" in page.table.item(0, notes).toolTip() and not page.table.item(0, notes).icon().isNull()
+    page.sort_by("da_notes")  # those commented by the DA first
+    assert ids()[:2] == ["ADR-001", "ADR-004"]
     page.sort_by("proposer")  # the teams, the ADR without one last (by ID)
     assert column("proposer")[:4] == ["T1 Odometria", "T1 Odometria", "T2 Fondazione", ""]
     assert ids()[:4] == ["ADR-002", "ADR-004", "ADR-001", "ADR-003"]
@@ -262,9 +276,9 @@ def test_the_list_of_the_adr_is_sorted_by_id_and_by_a_click_on_a_heading(app, tm
     assert column("adr_type")[:3] == ["Altro / decisione trasversale", "Riallocazione di sezione o clausola",
                                       "Eliminazione di dominio"]
     page.sort_by("status")  # in the order of the states
-    assert column("status")[0] == "Proposta" and column("status")[-3:] == ["Revisionato DA", "Decisa", "Superata"]
+    assert column("status")[0] == "Proposta" and column("status")[-3:] == ["Decisa", "Respinta", "Superata"]
     page.sort_by("title")  # not sortable: the order stays, as the arrow
-    assert column("status")[-3:] == ["Revisionato DA", "Decisa", "Superata"]
+    assert column("status")[-3:] == ["Decisa", "Respinta", "Superata"]
     header = page.table.horizontalHeader()
     assert header.sortIndicatorSection() == page.columns.index("status")
     from PySide6.QtTest import QTest
@@ -525,10 +539,10 @@ def test_double_click_on_sa1_opens_the_table_of_the_domains_with_their_status_on
 
 def test_the_adr_are_listed_by_outcome(app, tmp_path):
     p = Project.create(tmp_path / "p", "Prova")
-    for ident, status, decision in (("ADR-001", "Proposta", None), ("ADR-002", "In revisione DA", "Commenti DA"),
-                                    ("ADR-003", "Decisa", None), ("ADR-004", "Revisionato DA", "Accolta"),
-                                    ("ADR-005", "Superata", "Respinta"), ("ADR-006", "Superata", None)):
-        p.new_element("adr", id=ident, title=f"Titolo {ident}", status=status, da_decision=decision)
+    for ident, status, notes in (("ADR-001", "Proposta", None), ("ADR-002", "In revisione DA", "Da precisare"),
+                                 ("ADR-003", "Decisa", None), ("ADR-004", "Decisa", "Con modifiche"),
+                                 ("ADR-005", "Respinta", None), ("ADR-006", "Superata", None)):
+        p.new_element("adr", id=ident, title=f"Titolo {ident}", status=status, da_notes=notes)
     page = ElementListPage(p, "adr")
 
     def shown():
@@ -558,3 +572,42 @@ def test_the_adr_are_listed_by_outcome(app, tmp_path):
     page.reload()
     assert tabs.currentIndex() == 1 and shown() == ["ADR-002"] and tabs.tabText(2) == "Approvate (3)"
 
+
+
+def test_a_new_request_is_asked_by_the_user_and_their_team(app, tmp_path, recipients_asked):
+    """Who asks a new request: the user logged in and their team (changeable in the sheet). The messages of its
+    discussion reach the team that asked, and the member who asked personally."""
+    from types import SimpleNamespace
+
+    from arcadia_tool.model import discussions as d
+    from arcadia_tool.model import notifications as n
+
+    p = Project.create(tmp_path / "p", "Prova")
+    da, t2 = teams(p)
+    t2.set("members", [{"name": "Mario Rossi", "account": "b" * 32}, {"name": "Giulia Verdi", "account": "d" * 32}])
+    da.set("members", [{"name": "Anna Bianchi", "account": "a" * 32}])
+    mario = SimpleNamespace(id="b" * 32, full_name="Mario Rossi", username="mrossi", email="m@example.com")
+    giulia = SimpleNamespace(id="d" * 32, full_name="Giulia Verdi")
+    anna = SimpleNamespace(id="a" * 32, full_name="Anna Bianchi")
+    window = MainWindow()
+    window.show()
+    window._set_project(p)
+    window.user = mario
+    window.tree.create("clarification")
+    [request] = p.model.of_kind("clarification")
+    assert request.get("requester") == t2.uuid and request.get("requester_member") == "Mario Rossi"
+    assert request.get("recipient") == da.uuid  # the Design Authority, proposed first
+    p.save()
+    d.post(p, request, anna, "Serve la clausola esatta")
+    told = {who.full_name: [x for x in n.collect(p, who) if x.event == n.MESSAGE] for who in (mario, giulia)}
+    assert told["Mario Rossi"] and n.PERSONAL in told["Mario Rossi"][0].scopes
+    assert told["Giulia Verdi"] and n.PERSONAL not in told["Giulia Verdi"][0].scopes  # her team asked
+    # The member the request is for: told personally.
+    previous = request.copy()
+    request.set("recipient_member", "Anna Bianchi")
+    p.update(request, previous)
+    d.post(p, request, mario, "Si tratta della 3.8.1.1")
+    [to_anna] = [x for x in n.collect(p, anna) if x.event == n.MESSAGE]
+    assert n.PERSONAL in to_anna.scopes
+    window._set_project(None)
+    window.close()

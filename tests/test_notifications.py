@@ -69,7 +69,7 @@ def test_the_teams_of_the_destination_domains_are_notified_not_the_proposer(tmp_
     # Received already decided: nothing to look at.
     p.new_element("adr", id="ADR-053", adr_type=ADR_SECTION, status="Decisa", proposer=teams["T3"].uuid,
                   primary_proposed=domains["DF04"].uuid)
-    assert "ADR-053" not in " ".join(t for _e, t, _u in show(p, mario))
+    assert "ADR-053" not in " ".join(t for e, t, _u in show(p, mario) if e != n.DECISION)  # only its decision
 
 
 def test_read_unread_again_changed_moved_and_deleted(tmp_path):
@@ -373,8 +373,7 @@ def test_the_decision_of_the_da_reaches_whom_it_concerns_directly(tmp_path):
     mario, luca, anna = user(MARIO, "Mario Rossi"), user(LUCA, "Luca Guglielmo"), user(ANNA, "Anna Bianchi")
     p.delete_element(adr.uuid)
     old = p.new_element("adr", id="ADR-070", title="Già decisa", adr_type=ADR_DOMAIN_SCOPE, status="Decisa",
-                        proposer=teams["T2"].uuid, proposer_member="Mario Rossi", domain=domains["DF04"].uuid,
-                        da_decision="Accolta")
+                        proposer=teams["T2"].uuid, proposer_member="Mario Rossi", domain=domains["DF04"].uuid)
     mine = p.new_element("adr", id="ADR-071", title="Perimetro DF01", adr_type=ADR_DOMAIN_SCOPE, status="Proposta",
                          proposer=teams["T2"].uuid, proposer_member="Mario Rossi", domain=domains["DF01"].uuid)
     p.save()
@@ -382,22 +381,26 @@ def test_the_decision_of_the_da_reaches_whom_it_concerns_directly(tmp_path):
     n.collect(p, luca)
     for x in n.collect(p, luca):
         n.mark_read(p, luca, x)
-    mine.set("da_decision", "Commenti DA")  # the DA asks for changes
+    # the DA asks for changes
     mine.set("da_notes", "Precisare il perimetro")
     p.update(mine)
     told = [x for x in n.collect(p, mario) if x.event == n.DECISION]
     assert [(x.ident, x.unread) for x in told] == [("ADR-071", True)]
-    assert told[0].scopes == {n.TEAM, n.PERSONAL} and told[0].detail == "Decisione della DA: Commenti DA · Proposta"
+    assert told[0].scopes == {n.TEAM, n.PERSONAL} and told[0].detail == "Osservazioni della DA: Precisare il perimetro · Proposta"
     # Luca's team (DF01) is told by the notification of the ADR itself, which says the decision first.
     changed = next(x for x in n.collect(p, luca) if x.ident == "ADR-071")
-    assert changed.event == n.CHANGED and changed.detail.startswith("Decisione della DA: Commenti DA · Campi")
+    assert changed.event == n.CHANGED and changed.detail.startswith("Osservazioni della DA · Campi")
     assert not [x for x in n.collect(p, luca) if x.event == n.DECISION]
     assert not [x for x in n.collect(p, anna) if x.event == n.DECISION]  # the DA decided it
     n.mark_read(p, mario, told[0])
     assert not [x for x in n.collect(p, mario) if x.unread]
-    mine.set("da_decision", "Accolta")  # decided: told again
+    mine.set("status", "Decisa")  # decided: told again
     p.update(mine)
     again = [x for x in n.collect(p, mario) if x.event == n.DECISION and x.unread]
-    assert [x.detail for x in again] == ["Decisione della DA: Accolta · Proposta"]
+    assert [x.detail for x in again] == ["Decisione della DA: Decisa"]
     assert old.uuid not in {x.subject for x in n.collect(p, mario) if x.unread}
+    # Seen by a version up to 0.21 as «Accolta» (its «Esito della decisione DA»): the same decision, not told again.
+    state = n._state(p, mario)
+    n._save_state(p, mario, {**state, "decisions": {**state["decisions"], mine.uuid: "Accolta"}})
+    assert not [x for x in n.collect(p, mario) if x.event == n.DECISION and x.unread]
     p.close()

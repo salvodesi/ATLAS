@@ -3,7 +3,7 @@ X-2, the requests for clarification): their main fields, a button to open each o
 one to create a new one. The status of a domain is changed on its row. Opened with a double click on the kind in
 the model tree."""
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit,
                                QMessageBox, QPushButton, QStackedWidget, QTabBar, QTableWidget, QTableWidgetItem,
@@ -11,24 +11,27 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame
 
 from arcadia_tool.model.adr import ACTIVE, APPROVED, REJECTED, SUPERSEDED, outcome
 from arcadia_tool.model.element import natural_key
+from arcadia_tool.documents.values import plain
 from arcadia_tool.model.schema import KINDS_BY_NAME, derived_value
-from arcadia_tool.ui.theme import BORDER, icon, kind_icon, status_colors
+from arcadia_tool.ui.theme import BORDER, DA_NOTES_COLOR, MUTED, icon, kind_icon, status_colors
 
 UUID_ROLE = Qt.UserRole
 OUTCOME_ROLE = Qt.UserRole + 1  # of the row of an ADR: which of its lists it is in
 VALUE_ROLE = Qt.UserRole + 2  # of a cell of a reference: the uuid it shows (for the filters of the column)
 # The lists of the ADR: (name, outcome, what is in it); None: all of them.
 ADR_LISTS = (("Tutte", None, "Tutte le ADR"),
-             ("In revisione", ACTIVE, "Non ancora decise: proposte, in revisione o revisionate dalla DA con commenti"),
-             ("Approvate", APPROVED, "Decise, o accolte dalla DA"),
+             ("In revisione", ACTIVE, "Non ancora decise: proposte, in revisione, in attesa di feedback o revisionate dalla DA"),
+             ("Approvate", APPROVED, "Decise dalla DA"),
              ("Respinte", REJECTED, "Respinte dalla DA"),
              ("Superate", SUPERSEDED, "Sostituite da una decisione successiva"))
 # The kinds shown as a table: their columns (fields of the schema); the first wide one takes the free space.
 LIST_COLUMNS = {
     "domain": ("id", "name", "team", "referent", "status"),
     "system_function": ("id", "name", "domain", "srs_count", "derived_count", "status"),
-    "clarification": ("id", "recipient", "clause", "status"),  # the SRS clause the request is about
-    "adr": ("id", "title", "adr_type", "adr_domains", "proposer", "proposer_member", "status", "da_decision"),
+    # Who asks, whom (the SRS clause the request is about).
+    "clarification": ("id", "title", "requester", "requester_member", "recipient", "recipient_member", "clause",
+                      "status"),
+    "adr": ("id", "title", "adr_type", "adr_domains", "proposer", "proposer_member", "status", "da_notes"),
     "derived_requirement": ("id", "name", "parent", "system_function", "domain"),
     # SA-3: one row per SRS item traced (a record has no ID of its own: the number of its item comes first).
     "trace_record": ("requirement", "category", "functions", "outcome", "domain"),
@@ -57,7 +60,7 @@ NAMES = {
     "system_function": ("funzione", "funzioni", "Nuova funzione", "Nessuna funzione di sistema",
                         "Cerca per ID, nome, dominio o stato", "Nuova funzione di sistema"),
     "clarification": ("richiesta", "richieste", "Nuova richiesta", "Nessuna richiesta di chiarimento",
-                      "Cerca per ID, destinatario, clausola o stato", "Nuova richiesta di chiarimento"),
+                      "Cerca per ID, titolo, richiedente, destinatario, clausola o stato", "Nuova richiesta di chiarimento"),
     "adr": ("ADR", "ADR", "Nuova ADR", "Nessuna decisione architetturale",
             "Cerca per ID, titolo, tipo, team, membro o stato", "Nuova decisione architetturale (ADR)"),
     "derived_requirement": ("requisito derivato", "requisiti derivati", "Nuovo requisito derivato",
@@ -66,9 +69,11 @@ NAMES = {
     "trace_record": ("esito", "esiti", "Nuovo esito", "Nessun esito di tracciatura",
                      "Cerca per voce, categoria, funzione, esito o dominio", "Nuovo esito di tracciatura"),
 }
-COLUMN_LABELS = {"id": "ID", "recipient": "Destinatario della richiesta", "adr_type": "Tipo",
+COLUMN_LABELS = {"id": "ID", "recipient": "Team destinatario", "adr_type": "Tipo",
+                 "requester": "Team richiedente", "requester_member": "Membro richiedente",
+                 "recipient_member": "Membro destinatario",
                  "name": "Nome del dominio", "referent": "Responsabile", "proposer": "Team proponente",
-                 "proposer_member": "Membro proponente", "da_decision": "Decisione DA", "adr_domains": "DF impattati",
+                 "proposer_member": "Membro proponente", "da_notes": "Osservazioni DA", "adr_domains": "DF impattati",
                  "srs_count": "Sezioni e clausole SRS", "derived_count": "Requisiti derivati",
                  "parent": "Voce madre", "system_function": "Funzione di sistema"}
 # The heading of a column for a kind, when not the general one.
@@ -77,17 +82,38 @@ KIND_LABELS = {("system_function", "name"): "Nome (verbo + oggetto)",
                ("trace_record", "domain"): "Dominio principale",
                ("trace_record", "functions"): "Funzioni di sistema", ("derived_requirement", "domain"): "Domini",
                ("derived_requirement", "system_function"): "Funzioni di sistema"}
+# The width of a column of a kind, when not the general one (a request: many columns, the title takes the rest).
+COLUMN_WIDTHS = {("clarification", "requester"): 150, ("clarification", "requester_member"): 130,
+                 ("clarification", "recipient"): 170, ("clarification", "recipient_member"): 130,
+                 ("clarification", "clause"): 90}
 # Shown in colour like the status (the decision of the DA: accolta, respinta…).
-COLOURED = ("status", "da_decision")
+COLOURED = ("status",)
 TOOLTIP_FIELDS = {"clarification": "problem", "adr": "context", "domain": "mission",
                   "derived_requirement": "obligation", "trace_record": "notes"}
 # Columns the list is sorted by, with a click on their heading (at first: by ID).
-SORTABLE = {"adr": ("id", "adr_type", "adr_domains", "proposer", "proposer_member", "status", "da_decision"),
+SORTABLE = {"adr": ("id", "adr_type", "adr_domains", "proposer", "proposer_member", "status", "da_notes"),
             "derived_requirement": ("id", "parent", "system_function", "domain"),
-            "trace_record": ("requirement", "outcome", "domain")}
+            "trace_record": ("requirement", "outcome", "domain"),
+            "clarification": ("id", "title", "requester", "requester_member", "recipient", "recipient_member",
+                              "clause", "status")}
 FIRST_SORT = {"trace_record": "requirement"}  # the column sorted at first, when not the ID
 # The button of a filter, when not the heading of its column (the functions of a record: primary or secondary).
 FILTER_LABELS = {}
+
+
+REQUESTER_COLUMNS = ("requester", "requester_member")
+
+
+def requester_guess(model, request):
+    """Who asked a request written before the requester was recorded (empty in its sheet): the team and the author
+    of the first message of its discussion, {column: text}."""
+    from arcadia_tool.model.discussions import messages_of
+
+    first = next((m for m in messages_of(model, request) if not m.get("deleted")), None)
+    if first is None:
+        return {}
+    team = model.get(first.get("team")) if first.get("team") else None
+    return {"requester": model.label(team) if team is not None else "", "requester_member": first.get("author") or ""}
 
 
 def derived_domain(model, derived):
@@ -176,7 +202,7 @@ class ElementListPage(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setStyleSheet(f"QTableWidget {{ background: white; border: 1px solid {BORDER}; "
-                                 "border-radius: 6px; }}")
+                                 "border-radius: 6px; }")
         columns = self.table.horizontalHeader()
         for c, name in enumerate(self.columns):
             if name == self.wide:  # the free space
@@ -184,12 +210,18 @@ class ElementListPage(QWidget):
             elif name == "status" and kind in STATUS_ON_ROW:  # its drop-down list
                 columns.setSectionResizeMode(c, QHeaderView.Interactive)
                 columns.resizeSection(c, 170)
-            elif name in ("id", "status", "da_decision", *COMPUTED_COLUMNS):
+            elif name in ("id", "status", *COMPUTED_COLUMNS) or (kind, name) == ("adr", "da_notes"):
                 columns.setSectionResizeMode(c, QHeaderView.ResizeToContents)
             else:  # another text (the decider of an ADR): a width of its own, changeable by dragging
                 columns.setSectionResizeMode(c, QHeaderView.Interactive)
                 # a domain: room for its name; a record: many columns
-                columns.resizeSection(c, 170 if kind == "domain" else 150 if kind == "trace_record" else 220)
+                width = COLUMN_WIDTHS.get((kind, name)) or (
+                    170 if kind == "domain" else 150 if kind == "trace_record" else 220)
+                if (kind, name) in COLUMN_WIDTHS:  # at least its heading (in bold), whatever the font
+                    bold = QFont(columns.font())
+                    bold.setBold(True)
+                    width = max(width, QFontMetrics(bold).horizontalAdvance(labels[c]) + 28)
+                columns.resizeSection(c, width)
         columns.setSectionResizeMode(len(self.columns), QHeaderView.Fixed)
         columns.setMinimumSectionSize(90)
         self.table.cellDoubleClicked.connect(self._double_clicked)
@@ -264,6 +296,11 @@ class ElementListPage(QWidget):
             return ", ".join(self._label_of(u) for u in self._cell_value(element, column))
         if self.kind == "trace_record" and column == "domain":  # the principal domain of the item traced
             return self._label_of(self._cell_value(element, column))
+        if self.kind == "clarification" and column in REQUESTER_COLUMNS and not element.get(column):
+            return requester_guess(model, element).get(column, "")
+        if self.kind == "adr" and column == "da_notes":  # whether the DA commented it (the text: in the tooltip)
+            from arcadia_tool.model.adr import has_da_notes
+            return "Sì" if has_da_notes(element) else ""
         if column == "adr_domains":  # the domains an ADR is about
             from arcadia_tool.model.adr import impacted_domains
             return ", ".join(d.get("id") or model.label(d) for d in impacted_domains(model, element))
@@ -470,9 +507,20 @@ class ElementListPage(QWidget):
                     cell.setForeground(QBrush(QColor(fg)))
                     cell.setBackground(QBrush(QColor(bg)))
                 tip = model.label(e)
-                detail = e.get(TOOLTIP_FIELDS.get(self.kind, ""))
+                if self.kind == "adr" and name == "da_notes" and value:  # the observations of the DA, at a glance
+                    cell.setIcon(icon("mdi6.comment-text-outline", DA_NOTES_COLOR))
+                    cell.setForeground(QBrush(QColor(DA_NOTES_COLOR)))
+                    tip = "Osservazioni della Design Authority:\n\n" + plain(e.get("da_notes") or "")[:600]
+                detail = None if self.kind == "adr" and name == "da_notes" else e.get(TOOLTIP_FIELDS.get(self.kind, ""))
                 if detail:
                     tip += "\n\n" + detail[:600]
+                if self.kind == "clarification" and name in REQUESTER_COLUMNS and value and not e.get(name):
+                    cell.setForeground(QBrush(QColor(MUTED)))  # not in the sheet: from the first message
+                    font = cell.font()
+                    font.setItalic(True)
+                    cell.setFont(font)
+                    tip = ("Non indicato nella scheda: è il team e l'autore del primo messaggio della discussione. "
+                           "Per registrarlo, compilalo nella scheda della richiesta.\n\n" + tip)
                 cell.setToolTip(tip)
                 self.table.setItem(r, c, cell)
             actions = self._actions(e)

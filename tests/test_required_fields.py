@@ -239,23 +239,24 @@ def test_no_drop_down_list_in_the_sheets_of_domains_functions_and_adr(app, tmp_p
     for element in (domain, function, *(p.new_element("adr", title=t, adr_type=t) for t in ADR_TYPE_LABELS)):
         editor.edit(p, element, editing=True)
         assert not editor.findChildren(QComboBox), element.get("adr_type") or element.kind
-    # The decision of the DA, in its window with search; «Nessuno» empties it.
-    adr = p.model.of_kind("adr")[0]
+    # A choice of an ADR (the nature of the change of a scope), in its window with search; «Nessuno» empties it.
+    from arcadia_tool.model.schema import ADR_DOMAIN_SCOPE
+    adr = next(a for a in p.model.of_kind("adr") if a.get("adr_type") == ADR_DOMAIN_SCOPE)
     editor.edit(p, adr, editing=True)
-    picker = editor.widgets["da_decision"]
+    picker = editor.widgets["scope_change"]
     picker.button.setEnabled(True)
     seen = []
 
     def run(dialog):
         seen.append([dialog.list.item(i).text() for i in range(dialog.list.count())])
-        dialog.search.setText("respinta")
+        dialog.search.setText("riduzione")
         assert [dialog.list.item(i).isHidden() for i in range(dialog.list.count())].count(False) == 1
-        dialog.list.setCurrentRow(seen[0].index("Respinta"))
+        dialog.list.setCurrentRow(seen[0].index("Riduzione"))
         return True
     monkeypatch.setattr(ee.ChoiceDialog, "exec", run)
     picker.choose()
-    assert seen[0][0] == "Nessuno" and "Accolta" in seen[0] and picker.value() == "Respinta"
-    assert picker.shown.text() == "Respinta" and editor.getters["da_decision"]() == "Respinta" and editor.dirty
+    assert seen[0][0] == "Nessuno" and "Estensione" in seen[0] and picker.value() == "Riduzione"
+    assert picker.shown.text() == "Riduzione" and editor.getters["scope_change"]() == "Riduzione" and editor.dirty
     # The state too: the chip opens the same window.
     status = editor.widgets["status"]
     monkeypatch.setattr(ee.ChoiceDialog, "exec", lambda d: d.list.setCurrentRow(1) or True)

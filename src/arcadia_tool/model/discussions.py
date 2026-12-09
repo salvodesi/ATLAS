@@ -1,15 +1,14 @@
 """The discussion of an ADR or of a CQ: the messages the members of the teams write under it, in a row, each
-answering, if it wants, an earlier one. Each message is an element of its own (kind «message», a file of its own):
+answering, if it wants, an earlier one (shown under it, see thread). Each message is an element of its own (kind «message», a file of its own):
 two messages written at the same time on two branches are both kept when the branches are merged.
 
-The discussion closes when the Design Authority approves the ADR (decided, or accepted) or when the CQ is closed:
-its messages are then only read. A message is changed or deleted only by its author (deleted: it stays as «messaggio
+The discussion of an ADR never closes (a decision can be put back into discussion, see model.reopening); that of a
+CQ closes with the CQ: its messages are then only read. A message is changed or deleted only by its author (deleted: it stays as «messaggio
 eliminato», so that the answers keep their place); the Design Authority hides one if needed. The files attached
 are kept in the project (assets/discussions/<message>/<name>), as the figures of the SRS items."""
 import re
 from datetime import datetime, timedelta
 
-from arcadia_tool.model.adr import APPROVED, outcome
 from arcadia_tool.model.element import Element
 from arcadia_tool.model.teams import is_da_member, memberships, normalize_account_id
 
@@ -51,10 +50,34 @@ def messages_of(model, subject):
                   key=lambda m: (m.get("posted") or "", m.uuid))
 
 
+def thread(messages):
+    """The messages as a discussion shows them: [(message, depth)], each answer under the message it answers (the
+    oldest first), depth 0 for a message that answers none (or one no longer in the discussion)."""
+    present = {m.uuid for m in messages}
+    children = {}
+    for m in messages:
+        parent = m.get("reply_to")
+        children.setdefault(parent if parent in present and parent != m.uuid else None, []).append(m)
+    result, placed = [], set()
+
+    def visit(message, depth):
+        if message.uuid in placed:  # a loop of answers (not written by the tool): shown once
+            return
+        placed.add(message.uuid)
+        result.append((message, depth))
+        for child in children.get(message.uuid, []):
+            visit(child, depth + 1)
+
+    for m in children.get(None, []):
+        visit(m, 0)
+    for m in messages:  # in a loop with no start: shown at the first level
+        if m.uuid not in placed:
+            visit(m, 0)
+    return result
+
+
 def closed(model, subject):
-    """Why the discussion is closed (only read), or None: an ADR approved by the Design Authority, a CQ closed."""
-    if subject.kind == "adr" and outcome(subject) == APPROVED:
-        return "L'ADR è stata approvata dalla Design Authority: la discussione è chiusa."
+    """Why the discussion is closed (only read), or None: a CQ closed (that of an ADR is always open)."""
     if subject.kind == "clarification" and subject.get("status") == "Chiusa":
         return "La richiesta di chiarimento è chiusa: la discussione è chiusa."
     return None

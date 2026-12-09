@@ -1,6 +1,7 @@
 """The windows of the feedback of the teams on an ADR (see model.feedback): whom the Design Authority asks (the teams,
-and optionally some of their members), the opinion of a team asked, the approval cancelled by the DA; and the card
-of the sheet of the ADR that shows the requests, who answered and how, and the approvals cancelled."""
+and optionally some of their members), the opinion of a team asked, the approval cancelled by the DA, the reopening
+of a decision asked by a team and answered by the DA (see model.reopening); and the card of the sheet of the ADR that
+shows the requests, who answered and how, and the approvals cancelled."""
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMenu,
@@ -8,6 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBo
                                QToolButton, QVBoxLayout)
 
 from arcadia_tool.model import feedback as fb
+from arcadia_tool.model import reopening as ro
 from arcadia_tool.model.discussions import when
 from arcadia_tool.ui.mentions import attach, mention_button
 from arcadia_tool.ui.theme import MUTED, icon
@@ -217,10 +219,36 @@ class OpinionDialog(QDialog):
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(bool(self.stance() and self.message()))
 
 
+def revert_widgets(layout, lines, notes):
+    """What reopening the decision puts back (lines: [(text, done)], see model.adr.revert_preview) and what ATLAS does
+    not put back (notes, see model.adr.revert_notes), added to the layout of a window."""
+    for note in notes:
+        label = QLabel(note)
+        label.setWordWrap(True)
+        label.setStyleSheet("color: #B42318;")
+        layout.addWidget(label)
+    back = [f"• {text}" for text, done in lines if done]
+    kept = [f"• {text}" for text, done in lines if not done]
+    text = ""
+    if back:
+        text += "Tornano come prima della decisione:\n" + "\n".join(back[:15]) + \
+            (f"\n• e altre {len(back) - 15}" if len(back) > 15 else "")
+    if kept:
+        text += ("\n\n" if text else "") + "Restano come sono:\n" + "\n".join(kept[:10]) + \
+            (" …" if len(kept) > 10 else "")
+    if not text and not notes:
+        text = "Nel modello non cambia nulla: si riapre solo la decisione."
+    if text:
+        preview = QLabel(text)
+        preview.setWordWrap(True)
+        preview.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(preview)
+
+
 class RevertDialog(QDialog):
     """The approval cancelled: what goes back, and why (required). reason()."""
 
-    def __init__(self, model, adr, lines, warning="", parent=None):
+    def __init__(self, model, adr, lines, notes=(), parent=None):
         super().__init__(parent)
         self.setWindowTitle("Annulla approvazione")
         self.resize(620, 440)
@@ -231,25 +259,7 @@ class RevertDialog(QDialog):
                        "riapre.")
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        if warning:
-            label = QLabel(warning)
-            label.setWordWrap(True)
-            label.setStyleSheet("color: #B42318;")
-            layout.addWidget(label)
-        if lines:
-            back = [f"• {text}" for text, done in lines if done]
-            kept = [f"• {text}" for text, done in lines if not done]
-            text = ""
-            if back:
-                text += "Tornano come prima dell'approvazione:\n" + "\n".join(back[:15]) + \
-                    (f"\n• e altre {len(back) - 15}" if len(back) > 15 else "")
-            if kept:
-                text += ("\n\n" if text else "") + "Restano come sono, perché un'altra decisione le ha cambiate " \
-                    "dopo:\n" + "\n".join(kept[:10]) + (" …" if len(kept) > 10 else "")
-            preview = QLabel(text)
-            preview.setWordWrap(True)
-            preview.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            layout.addWidget(preview)
+        revert_widgets(layout, lines, notes)
         layout.addWidget(QLabel("Motivo dell'annullamento (obbligatorio)"))
         self.text = QPlainTextEdit()
         self.text.setPlaceholderText("Perché la DA annulla l'approvazione (es. parere contrario del team …)")
@@ -269,14 +279,123 @@ class RevertDialog(QDialog):
 
 def ask_revert(parent, model, previous):
     """The approval of `previous` (the ADR as it is, approved) cancelled: the reason, or None if cancelled."""
-    from arcadia_tool.model.adr import NOT_REVERTIBLE, revert_preview
+    from arcadia_tool.model.adr import revert_notes, revert_preview
 
-    warning = ""
-    if previous.get("adr_type") in NOT_REVERTIBLE:
-        warning = ("Il dominio creato o eliminato dall'approvazione resta com'è: per annullarlo serve una nuova ADR. "
-                   "Si riapre solo la decisione.")
-    dialog = RevertDialog(model, previous, revert_preview(model, previous), warning, parent)
+    dialog = RevertDialog(model, previous, revert_preview(model, previous), revert_notes(model, previous), parent)
     return dialog.reason() if dialog.exec() == QDialog.Accepted else None
+
+
+# --- the reopening of a decision (see model.reopening) ----------------------------------------------------------
+
+class ReopenRequestDialog(QDialog):
+    """A team asks to reopen a decided ADR: what reopening it would put back, and why (required). reason()."""
+
+    def __init__(self, model, adr, parent=None):
+        from arcadia_tool.model.adr import revert_notes, revert_preview
+
+        super().__init__(parent)
+        self.setWindowTitle("Richiedi riapertura")
+        self.resize(640, 480)
+        ident = " · ".join(t for t in (adr.get("id"), adr.get("title")) if t)
+        decision = adr.get("status") or ""
+        layout = QVBoxLayout(self)
+        intro = QLabel(f"<b>{ident}</b> · decisione della DA: <b>{decision}</b><br>Chiedi alla Design Authority di "
+                       "rimettere in discussione la decisione. Se la DA accetta, l'ADR torna «In revisione DA» e ciò "
+                       "che la decisione ha applicato al modello torna com'era. La richiesta è un messaggio della "
+                       "discussione dell'ADR: arriva alla DA quando integra il tuo ramo.")
+        intro.setWordWrap(True)
+        intro.setTextFormat(Qt.RichText)
+        layout.addWidget(intro)
+        revert_widgets(layout, revert_preview(model, adr), revert_notes(model, adr))
+        layout.addWidget(QLabel("Perché la decisione va rimessa in discussione (obbligatorio)"))
+        self.text = QPlainTextEdit()
+        self.text.setPlaceholderText("Ad esempio: lo spostamento della clausola non tiene conto di … · «@» per "
+                                     "menzionare")
+        self.mentions = attach(self.text, model)
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(mention_button(self.mentions))
+        layout.addWidget(self.text, 1)
+        layout.addLayout(row)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.button(QDialogButtonBox.Ok).setText("Invia richiesta")
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        self.text.textChanged.connect(
+            lambda: self.buttons.button(QDialogButtonBox.Ok).setEnabled(bool(self.reason())))
+        self.buttons.button(QDialogButtonBox.Ok).setEnabled(False)
+
+    def reason(self):
+        return self.text.toPlainText().strip()
+
+
+class ReopenDecisionDialog(QDialog):
+    """The DA answers the requests of reopening waiting: who asks and why, what reopening puts back; accept (the ADR
+    reopened) or reject (why, required). accepted_reopening: True, False (rejected) or None; note()."""
+
+    def __init__(self, model, adr, waiting, parent=None):
+        from arcadia_tool.model.adr import revert_notes, revert_preview
+
+        super().__init__(parent)
+        self.accepted_reopening = None
+        self.setWindowTitle("Valuta riapertura")
+        self.resize(680, 560)
+        ident = " · ".join(t for t in (adr.get("id"), adr.get("title")) if t)
+        decision = adr.get("status") or ""
+        layout = QVBoxLayout(self)
+        asked = "<br>".join(
+            f"• <b>{r.get('author') or 'Un membro'}</b>"
+            + (f" ({model.label(model.get(r.get('team')))})" if r.get("team") and model.get(r.get("team")) else "")
+            + f" <span style='color:{MUTED}'>{when(r.get('posted'))}</span>: {_html(r.get('text'))}" for r in waiting)
+        intro = QLabel(f"<b>{ident}</b> · decisione della DA: <b>{decision}</b><br><br>"
+                       f"{'Richiesta' if len(waiting) == 1 else 'Richieste'} di riapertura:<br>{asked}<br><br>"
+                       "Accettando, l'ADR torna «In revisione DA», ciò che la decisione ha applicato al modello torna "
+                       "com'era e la riapertura resta registrata nella scheda. Respingendo, la decisione resta.")
+        intro.setWordWrap(True)
+        intro.setTextFormat(Qt.RichText)
+        layout.addWidget(intro)
+        revert_widgets(layout, revert_preview(model, adr), revert_notes(model, adr))
+        layout.addWidget(QLabel("Risposta ai team (obbligatoria per respingere)"))
+        self.text = QPlainTextEdit()
+        self.text.setPlaceholderText("Perché la DA accetta o respinge la riapertura · «@» per menzionare")
+        self.mentions = attach(self.text, model)
+        layout.addWidget(self.text, 1)
+        self.buttons = QDialogButtonBox()
+        self.accept_button = self.buttons.addButton("Accetta e riapri", QDialogButtonBox.AcceptRole)
+        self.accept_button.setIcon(icon("mdi6.undo-variant", "white"))
+        self.accept_button.setProperty("primary", True)
+        self.reject_button = self.buttons.addButton("Respingi", QDialogButtonBox.ActionRole)
+        self.reject_button.setIcon(icon("mdi6.close-circle-outline"))
+        self.buttons.addButton("Chiudi", QDialogButtonBox.RejectRole)
+        self.accept_button.clicked.connect(lambda: self._answer(True))
+        self.reject_button.clicked.connect(lambda: self._answer(False))
+        self.buttons.rejected.connect(self.reject)
+        row = QHBoxLayout()
+        row.addWidget(mention_button(self.mentions))
+        row.addStretch()
+        row.addWidget(self.buttons)
+        layout.addLayout(row)
+        self.text.textChanged.connect(self._update)
+        self._update()
+
+    def note(self):
+        return self.text.toPlainText().strip()
+
+    def _update(self):
+        self.reject_button.setEnabled(bool(self.note()))
+        self.reject_button.setToolTip("" if self.note() else "Scrivi prima perché la riapertura è respinta")
+
+    def _answer(self, accept):
+        if not accept and not self.note():
+            return
+        self.accepted_reopening = accept
+        self.accept()
+
+
+def _html(text):
+    from html import escape
+    return escape(" ".join((text or "").split()))
 
 
 # --- the card of the sheet ----------------------------------------------------------------------------------------
@@ -304,6 +423,20 @@ def feedback_html(model, adr):
                 a.stance for a in recipient.answers) else _badge("")
             lines.append(f"• {who}: {answers}")
         parts.append("<br>".join(lines))
+    for request in reversed(ro.requests(model, adr)):
+        answer = ro.answer_of(model, adr, request)
+        team = model.get(request.get("team")) if request.get("team") else None
+        state = answer.get("reopen") if answer is not None else (
+            ro.ASKED if ro.reopenable(adr) else "superata dalla riapertura")
+        fg, bg = ro.COLORS.get(state, (MUTED, "#F1F3F6"))
+        label = {ro.ASKED: "in attesa della DA"}.get(state, state.lower() if state in ro.COLORS else state)
+        line = (f"<b>Richiesta di riapertura</b> del {when(request.get('posted'))} da "
+                f"{request.get('author') or 'un membro'}" + (f" ({fb.team_label(team)})" if team is not None else "")
+                + f" <span style='color:{fg}; background:{bg}; font-weight:600'>&nbsp;{label}&nbsp;</span>"
+                + f"<br><i>«{_html(request.get('text'))}»</i>")
+        if answer is not None:
+            line += f"<br>Risposta di {answer.get('author') or 'DA'}: {_html(answer.get('text'))}"
+        parts.append(line)
     for revert in reversed(adr.get("approval_reverts") or []):
         parts.append(f"<b>Approvazione annullata</b> il {revert.get('date') or '?'}"
                      + (f" da {revert.get('by')}" if revert.get("by") else "")
@@ -349,5 +482,5 @@ def confirm_status_change(parent, project, user, previous, adr):
         if reason is None:
             return False
         record_revert(adr, getattr(user, "full_name", "") or "", reason,
-                      decision=previous.get("da_decision") or previous.get("status"))
+                      decision=previous.get("status"))
     return True

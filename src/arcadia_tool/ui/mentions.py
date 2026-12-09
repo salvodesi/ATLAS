@@ -1,13 +1,12 @@
 """Tags in a text box (see model.mentions): typing «@» opens the list of the Design Authority, the teams and their
 members, filtered by what follows; the one chosen is written «@[Nome]». The button «@ Menziona…» does the same."""
-import zlib
-
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QStandardItem, QStandardItemModel, QTextCursor
 from PySide6.QtWidgets import (QCompleter, QFrame, QListView, QPlainTextEdit, QStyle,
                                QStyledItemDelegate, QTextEdit, QToolButton)
 
 from arcadia_tool.model.mentions import candidates, tag
+from arcadia_tool.ui.avatar import avatar_color, paint_avatar
 from arcadia_tool.ui.theme import ACCENT, ACCENT_SOFT, BORDER, MUTED, SURFACE, TEXT, icon
 
 SEPARATOR = "  —  "  # between the name and its detail, in the text the list filters on
@@ -15,14 +14,7 @@ MAX_PREFIX = 40
 POPUP_WIDTH = 380
 ROW_HEIGHT = 44
 KIND, LABEL, DETAIL = Qt.UserRole + 1, Qt.UserRole + 2, Qt.UserRole + 3
-# The colour of the circle of a member, by their team (the same team, the same colour).
-AVATAR_COLORS = ("#2457A6", "#0F766E", "#7C3AED", "#B45309", "#BE185D", "#0369A1", "#4D7C0F", "#9F1239")
 KIND_GLYPHS = {"team": "mdi6.account-group", "da": "mdi6.shield-account"}
-
-
-def _initials(name):
-    words = [w for w in name.split() if w[:1].isalpha()]
-    return ("".join(w[0] for w in words[:2]) or name[:1]).upper()
 
 
 def _subtitle(kind, detail):
@@ -59,16 +51,7 @@ class MentionDelegate(QStyledItemDelegate):
         size = 28
         circle = QRect(rect.left() + 8, rect.center().y() - size // 2 + 1, size, size)
         if kind == "member":
-            color = QColor(AVATAR_COLORS[zlib.crc32(detail.encode("utf-8")) % len(AVATAR_COLORS)])
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(color)
-            painter.drawEllipse(circle)
-            font = QFont(option.font)
-            font.setPointSizeF(max(font.pointSizeF() * 0.8, 7))
-            font.setBold(True)
-            painter.setFont(font)
-            painter.setPen(QColor("white"))
-            painter.drawText(circle, Qt.AlignCenter, _initials(label))
+            paint_avatar(painter, circle, label, avatar_color(detail), option.font)  # coloured by their team
         else:
             color = QColor(ACCENT if kind == "da" else "#0F766E")
             soft = QColor(color)
@@ -171,13 +154,18 @@ class MentionCompleter(QObject):
     def _typed(self):
         prefix = self._prefix()
         if prefix is None:
-            self.completer.popup().hide()
+            self._hide()
             return
         self.completer.setCompletionPrefix(prefix)
         if self.completer.completionCount() == 0:
-            self.completer.popup().hide()
+            self._hide()
             return
         self._open()
+
+    def _hide(self):
+        """The list hidden, if it was ever shown (not created for nothing: see _popup)."""
+        if self._styled:
+            self.completer.popup().hide()
 
     def _popup(self):
         """The list of the completer, with the look of ATLAS: made when it is first shown (only then created by

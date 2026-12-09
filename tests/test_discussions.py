@@ -79,16 +79,15 @@ def test_the_author_changes_or_deletes_and_the_da_hides(tmp_path):
     assert p.model.get(message.uuid) is message and not d.may_change(p.model, message, mario)
 
 
-def test_the_discussion_closes_with_the_approval_of_the_da_and_goes_with_its_sheet(tmp_path):
+def test_the_discussion_of_an_adr_never_closes_that_of_a_cq_does_and_goes_with_its_sheet(tmp_path):
     p, da, t2, adr, cq = project(tmp_path)
     mario = user(MARIO, "Mario Rossi")
     message = d.post(p, adr, mario, "Una domanda")
     assert d.closed(p.model, adr) is None
-    adr.set("da_decision", "Commenti DA")
-    assert d.closed(p.model, adr) is None  # comments of the DA: still open
-    adr.set("da_decision", "Accolta")
-    assert "approvata dalla Design Authority" in d.write_denied(p.model, adr, mario)
-    assert not d.may_change(p.model, message, mario)
+    for status in ("Decisa", "Respinta", "Superata"):  # decided, rejected, superseded: still open
+        adr.set("status", status)
+        assert d.closed(p.model, adr) is None and d.write_denied(p.model, adr, mario) is None
+        assert d.may_change(p.model, message, mario)
     cq.set("status", "Chiusa")
     assert "chiusa" in d.closed(p.model, cq)
     p.save()
@@ -164,9 +163,12 @@ def test_the_sheet_of_an_adr_shows_its_discussion_and_writes_in_it(app, tmp_path
     assert adr.get("title") == "Riallocazione" and editor.dirty
     assert editor.draft.get("title") == "Titolo cambiato"
     editor.cancel_changes(ask=False)
-    # Closed: no box to write.
-    adr.set("da_decision", "Accolta")
+    # Decided: still a box to write; a CQ closed: none.
+    adr.set("status", "Decisa")
     editor.edit(p, adr)
+    assert not editor.widgets[DISCUSSION].closed and hasattr(editor.widgets[DISCUSSION], "text")
+    cq.set("status", "Chiusa")
+    editor.edit(p, cq)
     assert editor.widgets[DISCUSSION].closed and not hasattr(editor.widgets[DISCUSSION], "text")
 
 
@@ -201,3 +203,41 @@ def test_messages_sent_in_the_same_instant_keep_their_order(tmp_path):
     messages = d.messages_of(p.model, adr)
     assert [m.get("text") for m in messages] == [f"Messaggio {n}" for n in range(30)]
     assert len({m.get("posted") for m in messages}) == 30
+
+
+def test_the_answers_are_shown_under_the_message_they_answer_with_the_circle_of_the_author(app, tmp_path):
+    from arcadia_tool.ui.avatar import Avatar, avatar_color, initials
+    from arcadia_tool.ui.discussion import DiscussionCard
+
+    p, da, t2, adr, cq = project(tmp_path)
+    anna, mario = user(ANNA, "Anna Bianchi"), user(MARIO, "Mario Rossi")
+    first = d.post(p, adr, mario, "Prima domanda")
+    second = d.post(p, adr, anna, "Seconda domanda", da)
+    answer = d.post(p, adr, anna, "Risposta alla prima", da, reply_to=first)
+    deeper = d.post(p, adr, mario, "Risposta alla risposta", reply_to=answer)
+    other = d.post(p, adr, mario, "Altra risposta alla prima", reply_to=first)
+    lost = d.post(p, adr, mario, "Risposta a un messaggio non più qui", reply_to=cq)
+    p.save()
+    order = [(m.get("text"), depth) for m, depth in d.thread(d.messages_of(p.model, adr))]
+    assert order == [("Prima domanda", 0), ("Risposta alla prima", 1), ("Risposta alla risposta", 2),
+                     ("Altra risposta alla prima", 1), ("Seconda domanda", 0),
+                     ("Risposta a un messaggio non più qui", 0)]
+    assert initials("Anna Bianchi") == "AB" and initials("") == "?" and initials("anna") == "A"
+    assert avatar_color("RFI") == avatar_color("RFI")
+    card = DiscussionCard(p, adr, anna)
+    assert [m.get("text") for m, _depth, _row in card.rows] == [text for text, _depth in order]
+    circles = card.boxes[deeper.uuid].findChildren(Avatar)
+    assert [c.text() for c in circles] == ["MR"] and circles[0].color == avatar_color(t2.get("id") or t2.get("name"))
+    # «Rispondi» opens the box right under the message and its answers, not at the bottom.
+    card.answer(first)
+    holder = card.reply_box.parentWidget()
+    index = card.list.indexOf(holder)
+    assert card.list.indexOf(card.rows[3][2]) == index - 1  # after «Altra risposta alla prima»
+    assert card.list.indexOf(card.rows[4][2]) > index and card.composer is not card.reply_box
+    assert "In risposta a Mario Rossi" in card.replying.text() and card.send_button.text() == "Rispondi"
+    card.text.setPlainText("Terza risposta alla prima")
+    sent = card.send()
+    assert sent.get("reply_to") == first.uuid
+    card.answer(None)
+    assert card.reply_box is None and card.text is card.composer.text
+    assert {second.uuid, other.uuid, lost.uuid} <= set(card.boxes)

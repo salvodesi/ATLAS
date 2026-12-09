@@ -156,7 +156,9 @@ def adr_area(adr_type):
     return next((area for area, types in ADR_AREAS if adr_type in types), "")
 ADR_DETAILS = "Dettagli del tipo di decisione"
 DA_DECISION = "Decisione della DA"
-# «Commenti DA»: the DA asks the proposer for changes before deciding (the ADR stays active).
+# The outcomes of the decision of the DA written by the versions up to 0.21 («Esito della decisione DA»): now the
+# status of the ADR says it («Decisa», «Respinta»), and its observations («Osservazioni DA») the comments. Read only
+# by the migration of a project (see storage.project._migrate).
 DA_DECISIONS = ("Commenti DA", "Accolta", "Accolta con modifiche", "Respinta")
 
 
@@ -599,9 +601,10 @@ KINDS = (
               when=("adr_type", (ADR_DELETE_DOMAIN,))),
         # «In revisione DA»: the Design Authority is examining it; «Richiesta feedback»: it asked some teams (or some
         # of their members) for their opinion before deciding (see model.feedback); «Revisionato DA»: it has examined
-        # it. All still open, not decided. «Richiesta feedback» and «Decisa» are set and left only by the DA.
+        # it. All still open, not decided. «Decisa» (approved) and «Respinta» close it: the decision of the DA, its
+        # comments in «Osservazioni DA». «Richiesta feedback», «Decisa» and «Respinta» are set and left only by the DA.
         Field("status", "Stato", ENUM, ("Proposta", "In revisione DA", "Richiesta feedback", "Revisionato DA",
-                                        "Decisa", "Superata"), significant=True),
+                                        "Decisa", "Respinta", "Superata"), significant=True),
         # The ADR can be many: chosen in a window with search and ticks, not in a drop-down list.
         Field("superseded_by", "Superata da", REF, ref_kinds=("adr",), picker=True, section="Identificazione"),
         # Other ADR this one refers to, chosen with ticks among all the ADR (every type, under «Superata da»).
@@ -625,9 +628,9 @@ KINDS = (
             Column("pros", "Vantaggi"), Column("cons", "Svantaggi e rischi"))), ADR_NEW_DOMAIN, ADR_DELETE_DOMAIN, ADR_MERGE_DOMAINS, ADR_SPLIT_DOMAIN, ADR_DOMAIN_SCOPE, ADR_SECTION, ADR_ALLOCATION, ADR_FUNCTION, ADR_OWNER, ADR_IMPLEMENTATION, ADR_PRODUCT_OPTION, ADR_EXCLUSION, ADR_SHARED, ADR_UNMAPPED, ADR_DERIVED),
         _adr_except(Field("decision", "Decisione", TEXT), ADR_NEW_DOMAIN, ADR_DELETE_DOMAIN, ADR_MERGE_DOMAINS, ADR_SPLIT_DOMAIN, ADR_DOMAIN_SCOPE, ADR_SECTION, ADR_ALLOCATION, ADR_FUNCTION, ADR_OWNER, ADR_IMPLEMENTATION, ADR_PRODUCT_OPTION, ADR_EXCLUSION, ADR_SHARED, ADR_UNMAPPED, ADR_DERIVED),
         _adr_except(Field("rationale", "Motivazione", TEXT), ADR_NEW_DOMAIN, ADR_MERGE_DOMAINS, ADR_SPLIT_DOMAIN, ADR_DOMAIN_SCOPE, ADR_SECTION, ADR_ALLOCATION, ADR_FUNCTION, ADR_OWNER, ADR_IMPLEMENTATION, ADR_PRODUCT_OPTION, ADR_EXCLUSION, ADR_SHARED, ADR_UNMAPPED, ADR_DERIVED),
-        # The decision of the Design Authority on the proposal, in every ADR (changed only by its members, see
-        # model.teams).
-        Field("da_decision", "Esito della decisione DA", ENUM, DA_DECISIONS, section=DA_DECISION),
+        # The comments of the Design Authority on the proposal, in every ADR (changed only by its members, see
+        # model.teams); its decision is the status. «Esito della decisione DA»: written up to 0.21, migrated.
+        Field("da_decision", "Esito della decisione DA", ENUM, DA_DECISIONS, section=DA_DECISION, hidden=True),
         Field("da_notes", "Osservazioni DA", TEXT, section=DA_DECISION),
         # The requests of feedback of the DA (see model.feedback), the newest last: one row per request, and one row
         # per team asked (members: the names of those asked; none: the whole team). Written by the tool, shown in the
@@ -777,6 +780,10 @@ KINDS = (
                    computed="function_domain"), ADR_FUNCTION, ADR_PRODUCT_OPTION),
         _adr(Field("to_domain", "Dominio proposto", REF, ref_kinds=("domain",)), ADR_FUNCTION),
         _adr(Field("move_reason", "Motivazione dello spostamento", TEXT), ADR_FUNCTION),
+        # The domain the function had while the ADR was open (written by the tool): where it goes back if the
+        # decision is reopened and the function was moved (see model.adr.revert_function).
+        Field("function_from", "Dominio della funzione prima dello spostamento", REF, ref_kinds=("domain",),
+              hidden=True, by_tool=True, when=("adr_type", (ADR_FUNCTION,))),
         # The owner of an information: who produces it now (read from the exchanges), the candidates, the one
         # chosen and why.
         _adr(Field("exchange_item", "Informazione (Exchange Item)", REF, ref_kinds=("exchange_item",)),
@@ -795,6 +802,9 @@ KINDS = (
         # Written by the approval of the Design Authority (see model.adr.approve_new_domain).
         _adr(Field("created_domain", "Dominio creato all'approvazione", REF, ref_kinds=("domain",), by_tool=True),
              ADR_NEW_DOMAIN),
+        # {section uuid: [principal domain, contributors]} before the approval: to put back if it is reopened.
+        Field("new_domain_before", "Domini delle sezioni prima dell'approvazione", MAP, hidden=True,
+              when=("adr_type", (ADR_NEW_DOMAIN,))),
         # A choice left to the implementation: the SRS item (chosen with ticks), its domain (read from it), the
         # choice left open, the one adopted and why.
         _adr(Field("impl_item", "Sezione o clausola", REF, ref_kinds=("requirement",), picker=True),
@@ -822,13 +832,19 @@ KINDS = (
     Kind("clarification", "Richiesta di chiarimento", "Richieste di chiarimento (CQ)", "x/cq", "Trasversali", "X-2",
          "CQ-nn", (
         Field("id", "ID"),
+        Field("title", "Titolo", section="Identificazione"),  # what the request is about, in a few words
         # Chosen with ticks among the SRS items (chapters, search), as the other references to the specification.
         Field("clause", "Clausola", REF, ref_kinds=("requirement",), picker=True),
         Field("problem", "Problema", TEXT),
         Field("interim_position", "Posizione adottata nel frattempo", TEXT),
         Field("model_impact", "Impatto sul modello", TEXT),
+        # Who asks: the team of the user who creates the request, and the user as a member of it (changeable).
+        Field("requester", "Team richiedente", REF, ref_kinds=("team",), section="Identificazione"),
+        Field("requester_member", "Membro richiedente", members_of="requester", section="Identificazione"),
         # The Design Authority or a team: asked when the request is created.
-        Field("recipient", "Destinatario", REF, ref_kinds=("team",)),
+        Field("recipient", "Team destinatario", REF, ref_kinds=("team",), section="Identificazione"),
+        # A member of it, if the request is for someone in particular (none: the whole team).
+        Field("recipient_member", "Membro destinatario", members_of="recipient", section="Identificazione"),
         # A recipient written as text by earlier versions, that is not a team of the model (shown in the table).
         Field("recipient_text", "Destinatario (testo)", hidden=True),
         Field("status", "Stato", ENUM, ("Aperta", "Chiusa"), significant=True),
@@ -852,6 +868,9 @@ KINDS = (
         # The opinion of a team asked for feedback by the DA (see model.feedback): the request it answers, and how.
         Field("feedback_request", "Risposta alla richiesta di feedback", hidden=True),
         Field("stance", "Parere", ENUM, ("Favorevole", "Contrario", "Osservazioni")),
+        # The reopening of a decided ADR (see model.reopening): asked by a team («Richiesta»), answered by the DA
+        # («Accettata», «Respinta», in reply to the request).
+        Field("reopen", "Riapertura", hidden=True),
     )),
     # Who read an ADR, recorded up to the version 0.9.4: no longer written or shown. Kept so that the projects with
     # these files open as before.

@@ -22,7 +22,7 @@ from arcadia_tool.model.srs_links import COVERED_BY_INCLUDED
 from arcadia_tool.model.identifiers import compute_id, is_automatic, matches_context, missing_context, rule
 from arcadia_tool.model.teams import DA_FIELD, MEMBERS, da_teams, member_rows
 from arcadia_tool.model.adr import (approval_problems, approve_new_domain, approve_reallocation, can_approve,
-                                    decided_reallocations, open_reallocations, reallocation_pending,
+                                    decided_reallocations, has_da_notes, open_reallocations, reallocation_pending,
                                     reallocation_preview, reallocation_problems, sections_taken)
 from arcadia_tool.model.element import ROW_KEY, is_empty, natural_key, new_row_key
 from arcadia_tool.model.required import save_refusal
@@ -33,7 +33,7 @@ from arcadia_tool.ui.checks_panel import SEVERITY_COLORS, summary
 from arcadia_tool.ui.dialogs import replace_page
 from arcadia_tool.ui.rich_text import RichTextEdit
 from arcadia_tool.ui.srs_edit_mode import SrsEditMode, edit_mode_button
-from arcadia_tool.ui.theme import ACCENT_SOFT, BORDER, MUTED, SURFACE, icon, kind_icon, status_colors
+from arcadia_tool.ui.theme import ACCENT_SOFT, BORDER, DA_NOTES_COLOR, MUTED, SURFACE, icon, kind_icon, status_colors
 from arcadia_tool.ui.theme import TEXT as TEXT_COLOR  # TEXT is also a field type of the schema
 
 # Kinds whose elements are imported from the specification and are read-only outside the edit mode.
@@ -910,8 +910,10 @@ class ElementEditor(QScrollArea):
     # --- the feedback of the teams, the approval cancelled (see model.feedback, ui.feedback) ----------------------
 
     def _feedback_buttons(self, element):
-        """«Richiedi nuovo feedback…», «Annulla approvazione…» (the DA), «Esprimi parere…» (a member asked)."""
+        """«Richiedi nuovo feedback…», «Annulla approvazione…», «Valuta riapertura…» (the DA), «Esprimi parere…» (a
+        member asked), «Richiedi riapertura…» (a member, the ADR decided)."""
         from arcadia_tool.model import feedback as fb
+        from arcadia_tool.model import reopening as ro
         from arcadia_tool.model.adr import OPEN, approved
 
         if element.kind != "adr" or self.project.model.get(element.uuid) is None:
@@ -939,7 +941,62 @@ class ElementEditor(QScrollArea):
             button.setToolTip("La Design Authority chiede il parere del tuo team su questa ADR")
             button.clicked.connect(lambda _=False: self.give_opinion())
             result.append(button)
+        waiting = ro.pending(self.project.model, element)
+        if da and waiting:
+            button = QPushButton(icon("mdi6.scale-balance", "white"), f"Valuta riapertura ({len(waiting)})…")
+            button.setProperty("primary", True)
+            button.setToolTip("Design Authority: dei team chiedono di rimettere in discussione la decisione")
+            button.clicked.connect(lambda _=False: self.decide_reopening())
+            result.append(button)
+        if ro.reopenable(element) and ro.request_denied(self.project.model, element, user) is None:
+            button = QPushButton(icon("mdi6.backup-restore"), "Richiedi riapertura…")
+            button.setToolTip("Chiedi alla Design Authority di rimettere in discussione la decisione: se accetta, "
+                              "ciò che la decisione ha applicato al modello torna com'era")
+            button.clicked.connect(lambda _=False: self.ask_reopening())
+            result.append(button)
         return result
+
+    @local_change
+    def ask_reopening(self):
+        """A member asks to reopen the decided ADR: why, as a message of its discussion (saved at once, alone)."""
+        from arcadia_tool.model import reopening as ro
+        from arcadia_tool.ui.busy import save_project
+        from arcadia_tool.ui.feedback import ReopenRequestDialog
+
+        element = self.element
+        user = self.user_of() if self.user_of else None
+        dialog = ReopenRequestDialog(self.project.model, element, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        message = ro.ask(self.project, element, user, dialog.reason())
+        save_project(self, self.project, {message.uuid})  # alone: the changes in progress of the sheet are not saved
+        self._discussion_changed()
+        QMessageBox.information(self, "Richiesta di riapertura",
+                                "Richiesta salvata: arriva alla Design Authority quando integra il tuo ramo (dopo "
+                                "«Pubblica» e «Invia»).")
+
+    @local_change
+    def decide_reopening(self):
+        """The DA answers the requests of reopening: accepted, the ADR reopened (what its decision applied put back,
+        see model.adr.revert_decision); rejected, why. Saved at once, with what it changes."""
+        from arcadia_tool.model import reopening as ro
+        from arcadia_tool.ui.feedback import ReopenDecisionDialog
+
+        element = self.element
+        waiting = ro.pending(self.project.model, element)
+        if not waiting:
+            return
+        dialog = ReopenDecisionDialog(self.project.model, element, waiting, self)
+        if dialog.exec() != QDialog.Accepted or dialog.accepted_reopening is None:
+            return
+        user = self.user_of() if self.user_of else None
+        written, changed = ro.decide(self.project, element, user, dialog.accepted_reopening, dialog.note())
+        self.draft = element.copy()
+        for e in [element, *changed, *written]:
+            if self.project.model.get(e.uuid) is not None:
+                self.element_changed.emit(e)
+        self.saved.emit()  # the project is saved
+        self._build()
 
     @local_change
     def request_feedback(self):
@@ -1317,7 +1374,7 @@ class ElementEditor(QScrollArea):
             from arcadia_tool.ui.feedback import feedback_card
             shown = feedback_card(self.project.model, element)
             if shown is not None:
-                frame, inner = card("Feedback dei team e annullamenti")
+                frame, inner = card("Feedback, riaperture e annullamenti")
                 inner.addWidget(shown)
                 outer.addWidget(frame)
         if element.kind in ("adr", "clarification") and not self.unsaved_new and \
@@ -1376,6 +1433,19 @@ class ElementEditor(QScrollArea):
         top.addWidget(QLabel(schema.label, objectName="kindLabel"))
         if schema.template:
             top.addWidget(QLabel(f"Template {schema.template}", objectName="badge"))
+        if element.kind == "adr" and has_da_notes(element):  # the DA commented it: said at once, a click shows it
+            notes = QPushButton(icon("mdi6.comment-text-outline", DA_NOTES_COLOR), "Osservazioni DA")
+            notes.setObjectName("daNotes")
+            notes.setProperty("keepEnabled", True)
+            notes.setCursor(Qt.PointingHandCursor)
+            notes.setStyleSheet(f"QPushButton#daNotes {{ color: {DA_NOTES_COLOR}; background: #E0F5F9; "
+                                f"border: 1px solid #A5E3EE; border-radius: 10px; padding: 2px 10px; "
+                                "font-weight: 600; }")
+            notes.setToolTip("La Design Authority ha scritto delle osservazioni: clic per leggerle\n\n"
+                             + str(element.get("da_notes"))[:400])
+            notes.clicked.connect(lambda _c=False: self.reveal("da_notes"))
+            self.da_notes_badge = notes
+            top.addWidget(notes)
         top.addStretch()
         status_field = schema.field("status")
         if status_field:
@@ -1397,6 +1467,7 @@ class ElementEditor(QScrollArea):
             self.edit_mode_button.setProperty("keepEnabled", True)
             top.addWidget(self.edit_mode_button)
         top.addSpacing(8)
+        actions = ()
         if self.editing:
             self.cancel_button = QPushButton(icon("mdi6.close"), "Annulla")
             self.cancel_button.setToolTip("Scarta le modifiche non salvate della scheda")
@@ -1442,7 +1513,7 @@ class ElementEditor(QScrollArea):
                     "la missione, il team e le sezioni proposti")
                 self.approve_button.clicked.connect(lambda _=False: self.approve())
                 buttons = (self.approve_button, self.modify_button)
-            buttons = (*self._feedback_buttons(element), *buttons)
+            actions = self._feedback_buttons(element)  # on a row of their own: the header keeps its width
         for button in buttons:
             button.setProperty("keepEnabled", True)
             top.addWidget(button)
@@ -1454,6 +1525,14 @@ class ElementEditor(QScrollArea):
                       "In sola lettura: solo i membri della Design Authority modificano i team." if self.denied()
                       else "In sola lettura: premi «Modifica» per cambiare le informazioni.", objectName="muted")
         layout.addWidget(mode)
+        if actions:  # the feedback of the teams, the reopening, the approval cancelled (see _feedback_buttons)
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            for button in actions:
+                button.setProperty("keepEnabled", True)
+                row.addWidget(button)
+            row.addStretch()
+            layout.addLayout(row)
         if self.read_only and self.editing:
             note = QLabel("Voce importata dalla specifica: è in sola lettura. Attiva la modalità modifica per "
                           "cambiarla.", objectName="muted")
@@ -2229,7 +2308,7 @@ class ElementEditor(QScrollArea):
         refresh()
         return w, current
 
-    ADR_COLUMNS = ("ID", "Titolo", "Tipo", "Stato", "Decisione DA")
+    ADR_COLUMNS = ("ID", "Titolo", "Tipo", "Stato", "Osservazioni DA")
     OUTCOME_COLORS = {"Attiva": ("#1E40AF", "#DBEAFE"), "Approvata": ("#166534", "#DCFCE7"),
                       "Respinta": ("#B42318", "#FEE4E2"), "Superata": ("#374151", "#E5E7EB")}
 
@@ -2290,13 +2369,15 @@ class ElementEditor(QScrollArea):
             r = table.rowCount()
             table.insertRow(r)
             values = (adr.get("id") or "", adr.get("title") or "", adr.get("adr_type") or "",
-                      adr.get("status") or "", adr.get("da_decision") or "")
+                      adr.get("status") or "", "Sì" if has_da_notes(adr) else "")
             for c, text in enumerate(values):
                 cell = QTableWidgetItem(text)
                 cell.setData(Qt.UserRole, adr.uuid)
                 cell.setToolTip(f"{model.label(adr)} · {outcome(adr)}")
                 table.setItem(r, c, cell)
-            for c in (3, 4):
+            if values[4]:
+                table.item(r, 4).setToolTip("Osservazioni della Design Authority:\n\n" + (adr.get("da_notes") or "")[:600])
+            for c in (3,):
                 if values[c]:
                     fg, bg = status_colors(values[c])
                     table.item(r, c).setForeground(QBrush(QColor(fg)))

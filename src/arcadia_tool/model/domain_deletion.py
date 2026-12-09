@@ -31,7 +31,8 @@ GROUPS = (
                 False),
 )
 # Fields of an ADR recording what was so at a moment: never changed by a deletion.
-HISTORY_FIELDS = {"deleted_domain", "primary_at_approval", "contributors_at_approval", "contributors_before_share"}
+HISTORY_FIELDS = {"deleted_domain", "primary_at_approval", "contributors_at_approval", "contributors_before_share",
+                  "function_from"}
 
 
 def adr_fields():
@@ -50,15 +51,15 @@ def _names(adr, domain_uuid):
 
 def _members(model, group, domain_uuid):
     if group.kind == "adr":
-        from arcadia_tool.model.adr import DECIDED
-        return [e for e in model.of_kind("adr") if e.get("status") != DECIDED and _names(e, domain_uuid)]
+        from arcadia_tool.model.adr import CLOSED_DECISIONS
+        return [e for e in model.of_kind("adr") if e.get("status") not in CLOSED_DECISIONS and _names(e, domain_uuid)]
     return [e for e in model.of_kind(group.kind) if e.get(group.field) == domain_uuid]
 
 
 def decided_adrs(model, domain_uuid):
-    """The decided ADRs naming the domain: they keep it, as the record of what was decided."""
-    from arcadia_tool.model.adr import DECIDED
-    return [e for e in model.of_kind("adr") if e.get("status") == DECIDED and _names(e, domain_uuid)]
+    """The decided ADRs (approved or rejected) naming the domain: they keep it, as the record of what was decided."""
+    from arcadia_tool.model.adr import CLOSED_DECISIONS
+    return [e for e in model.of_kind("adr") if e.get("status") in CLOSED_DECISIONS and _names(e, domain_uuid)]
 
 
 def deleted_domain(model, adr):
@@ -197,8 +198,6 @@ def approve_domain_deletion(project, adr, choices=None, today=None):
     previous = adr.copy()
     adr.set("deleted_domain_label", project.model.label(domain))
     adr.set("status", DECIDED)
-    if adr.get("da_decision") not in ("Accolta", "Accolta con modifiche"):
-        adr.set("da_decision", "Accolta")
     adr.set("decision_date", decision_date_of(adr, today=today))
     project.update(adr, previous)
     return delete_domain(project, domain, choices)

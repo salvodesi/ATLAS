@@ -76,7 +76,7 @@ def test_the_conditions_under_the_search_of_the_adr(app, tmp_path):
     assert combos == [first.column, first.operator, first.value, first.connector]
     assert [first.connector.itemText(i) for i in range(first.connector.count())] == ["", "AND", "OR"]
     assert [first.column.itemText(i) for i in range(first.column.count())] == [
-        "ID", "Titolo", "Tipo", "DF impattati", "Team proponente", "Membro proponente", "Stato", "Decisione DA"]
+        "ID", "Titolo", "Tipo", "DF impattati", "Team proponente", "Membro proponente", "Stato", "Osservazioni DA"]
     first.column.setCurrentIndex(first.column.findData("status"))
     assert [first.value.itemText(i) for i in range(first.value.count())] == ["Decisa", "Proposta"]
     first.operator.setCurrentText(EQUALS)

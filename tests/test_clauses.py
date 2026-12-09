@@ -138,8 +138,7 @@ def test_the_catalogue_lists_every_adr_also_closed(app, tmp_path):
     first = p.new_element("adr", adr_type=ADR_SHARED, status="Proposta", shared_items=[x.clause.uuid],
                           shared_with=[x.d2.uuid])
     approve_sharing(p, first)
-    second = p.new_element("adr", adr_type=ADR_SHARED, status="Proposta", shared_items=[x.clause.uuid],
-                           da_decision="Respinta")
+    second = p.new_element("adr", adr_type=ADR_SHARED, status="Respinta", shared_items=[x.clause.uuid])
     assert [a for _i, a in clause_decisions(p.model, ADR_SHARED)] == [first, second]
     catalog = ClauseCatalog(p, ADR_SHARED)
     assert catalog.table.rowCount() == 2

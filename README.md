@@ -5,7 +5,7 @@
 <p align="center">
   <b>Arcadia Traceability, Logical Architecture Software</b><br>
   Strumento desktop di modellazione ARCADIA per l'EVC ERTMS di bordo<br>
-  <sub>RFI - Ricerca e Sviluppo - Sviluppo Sistemi · versione 0.21.0</sub>
+  <sub>RFI - Ricerca e Sviluppo - Sviluppo Sistemi · versione 0.22.0</sub>
 </p>
 
 > [!WARNING]
@@ -45,7 +45,9 @@ repository serve solo per scaricare e pubblicare le versioni.
     funzione mappa i derivati sulla funzione, scelti a spunta sotto le clausole da cui sono derivati (una funzione
     di sistema per derivato).
 - Le richieste di chiarimento sono indirizzate alla Design Authority o a un team, scelto alla creazione. La clausola
-  si sceglie con una finestra a spunta.
+  si sceglie con una finestra a spunta. Ogni richiesta ha un titolo; il team e il membro richiedente sono quelli
+  dell'utente che crea la richiesta (modificabili nella scheda), e si può indicare anche il membro destinatario
+  (altrimenti la richiesta è per tutto il team). L'elenco X-2 mostra titolo, richiedente e destinatario (team e membro).
 - Negli ADR le voci SRS interessate si scelgono a spunta e «Superata da» da un elenco con ricerca.
 - Le ADR hanno un **tipo** (nuovo dominio, fusione, scissione, eliminazione, ridefinizione dello scopo,
   riallocazione di una sezione, spostamento di una funzione, deroga…), scelto alla creazione: la scheda ha i campi
@@ -62,22 +64,40 @@ repository serve solo per scaricare e pubblicare le versioni.
   - **ADR:** la spunta «Esclusa» apre subito l'ADR «Esclusione di sezione o clausola», per scriverne il motivo. La
     voce risulta esclusa solo quando l'ADR è salvata.
   - **Più voci:** la stessa ADR può escluderne altre, aggiunte dalla sua scheda.
-- Ogni ADR ha il team e il membro proponente e una sezione «Decisione della DA», con l'esito e le osservazioni,
-  modificabile solo dalla DA. Gli stati sono Proposta, In revisione DA, Richiesta feedback, Revisionato DA, Decisa e
-  Superata. Una riallocazione può riguardare più clausole, purché della stessa sezione.
+- Ogni ADR ha il team e il membro proponente e una sezione «Decisione della DA» con le osservazioni, modificabile
+  solo dalla DA. La decisione è lo stato: Proposta, In revisione DA, Richiesta feedback, Revisionato DA, Decisa
+  (approvata), Respinta e Superata. Un'ADR con le osservazioni della DA lo mostra nell'intestazione della scheda
+  (clic per leggerle), nell'elenco X-1 e nelle tabelle delle ADR delle schede di dominio e di funzione. Una riallocazione può riguardare più clausole, purché della stessa sezione.
 - **Richiesta feedback:** prima di decidere, la DA può chiedere il parere dei team. Sceglie lo stato «Richiesta
   feedback» e, al salvataggio, indica i team (proposti: i destinatari dell'ADR) e, se vuole, solo alcuni loro membri;
   senza membri la richiesta va a tutto il team. «Richiedi nuovo feedback…» (solo DA) chiede di nuovo, agli stessi o
   ad altri. I destinatari ricevono una notifica quando l'ADR arriva sul loro ramo e rispondono con «Esprimi
   parere…» (Favorevole, Contrario, Osservazioni e motivazione): il parere è un messaggio della discussione e arriva
   alla DA con l'integrazione del ramo del team. La scheda mostra le richieste, chi ha risposto e come.
+- **Richiedi riapertura…** (ogni team, DA compresa): su un'ADR decisa (accolta o respinta) chiede alla DA di
+  rimettere in discussione la decisione, con il motivo. La richiesta è un messaggio della discussione e arriva alla
+  DA con l'integrazione del ramo; la DA risponde con **Valuta riapertura…**: accettando, l'ADR si riapre come con
+  «Annulla approvazione…»; respingendo (con il motivo), la decisione resta.
 - **Annulla approvazione…** (solo DA, su qualsiasi ramo): l'ADR approvata torna «In revisione DA», con un motivo
-  obbligatorio che resta nella scheda, e ciò che l'approvazione aveva applicato torna com'era (domini delle voci
-  riallocate, contributori delle clausole condivise, dominio dei requisiti derivati), tranne ciò che un'altra
-  decisione ha cambiato dopo. Nuovo dominio ed eliminazione di dominio non si annullano: serve una nuova ADR. I team
-  coinvolti ricevono una notifica. Gli stati «Richiesta feedback» e «Decisa» li impostano e li tolgono solo i membri
-  della DA.
-- L'elenco X-1 mostra team, membro proponente, domini impattati, stato e decisione della DA, ordinabile con un clic sulle intestazioni.
+  obbligatorio che resta nella scheda, e ciò che l'approvazione aveva applicato torna com'era, secondo il tipo di ADR,
+  tranne ciò che un'altra decisione ha cambiato dopo:
+  - riallocazione di sezione o clausola e richiesta di allocazione: le voci tornano ai domini da cui erano state
+    spostate;
+  - condivisione di clausola: i contributori delle clausole e il dominio dei sottorequisiti;
+  - assegnazione di requisito derivato: il dominio dei requisiti;
+  - nuovo dominio: le sezioni tornano ai domini di prima e il dominio creato viene eliminato, se nient'altro lo usa
+    (funzioni, requisiti, ADR aperte) e nessun altro dominio verrebbe rinumerato;
+  - spostamento di una funzione: la funzione torna al dominio da cui è stata spostata;
+  - clausola non mappata: le clausole tornano senza decisione;
+  - esclusione: resta applicata, come per ogni proposta di esclusione;
+  - eliminazione di dominio: il dominio non viene ricreato (serve un'ADR «Nuovo dominio funzionale»);
+  - gli altri tipi (fusione, scissione, scopo, proprietà di un'informazione, implementazione, opzione di prodotto,
+    architettura logica, deroga, altro) non sono applicati da ATLAS al modello: la finestra ricorda che ciò che i
+    team hanno cambiato va riportato a mano.
+
+  I team coinvolti ricevono una notifica. Gli stati «Richiesta feedback», «Decisa» e «Respinta» li impostano e li
+  tolgono solo i membri della DA.
+- L'elenco X-1 mostra team, membro proponente, domini impattati, stato e osservazioni della DA, ordinabile con un clic sulle intestazioni.
   Le schede di dominio e di funzione elencano le ADR che le riguardano, con «Nuova ADR…» per crearne una.
 - La Design Authority approva un'ADR di nuovo dominio con «Approva e crea il dominio»: ATLAS crea il dominio con
   il primo ID libero e gli alloca le sezioni indicate.
@@ -100,10 +120,12 @@ repository serve solo per scaricare e pubblicare le versioni.
   come non lette («Nuova»). I membri della Design
   Authority ricevono tutte le ADR non aperte dalla DA, in una scheda a parte del pannello («Il mio team», «Design
   Authority», «Messaggi»). Aprire un'ADR non modifica il modello: «Letta» vale solo su questo PC.
-- **Discussione** in fondo alla scheda di ogni ADR e CQ: i membri dei team scrivono messaggi in fila, con risposta
-  a un messaggio precedente e file allegati. Il messaggio si salva subito e arriva ai colleghi con Pubblica e
-  Invia; l'albero indica i messaggi nuovi. L'autore modifica o elimina i propri messaggi, la DA può nasconderli e
-  la discussione si chiude quando la DA approva l'ADR o la CQ è chiusa.
+- **Discussione** in fondo alla scheda di ogni ADR e CQ: ogni messaggio è un riquadro con il cerchio delle iniziali
+  dell'autore (colorato come il suo team), il team, la data e i file allegati. «Rispondi» apre un riquadro subito
+  sotto il messaggio, e la risposta resta sotto di esso, rientrata, con le altre risposte. Il messaggio si salva
+  subito e arriva ai colleghi con Pubblica e Invia; l'albero indica i messaggi nuovi. L'autore modifica o elimina i
+  propri messaggi e la DA può nasconderli. La discussione di un'ADR resta sempre aperta (anche decisa o respinta);
+  quella di una CQ si chiude con la CQ.
 - **Menzioni:** con «@» (o «Menziona…») si menzionano la Design Authority, un team o un suo membro, nelle
   osservazioni della DA, negli altri campi di testo delle ADR (le motivazioni…) e nei messaggi delle discussioni. Chi è menzionato (tutti i membri, per un team) riceve una
   notifica «Menzione» quando la modifica arriva sul suo ramo e apre il progetto: aprendola dalle Notifiche si arriva al

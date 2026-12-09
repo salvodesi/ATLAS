@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass, field
 
 from arcadia_tool.model import discussions, feedback, mentions
-from arcadia_tool.model.adr import OPEN
+from arcadia_tool.model.adr import CLOSED_DECISIONS, OPEN, has_da_notes
 from arcadia_tool.model.schema import (ADR_ALLOCATION, ADR_DELETE_DOMAIN, ADR_DOMAIN_SCOPE, ADR_EXCLUSION, ADR_FUNCTION,
                                        ADR_IMPLEMENTATION, ADR_MERGE_DOMAINS, ADR_NEW_DOMAIN, ADR_OWNER,
                                        ADR_PRODUCT_OPTION, ADR_SECTION, ADR_SHARED, ADR_SPLIT_DOMAIN, KINDS_BY_NAME)
@@ -340,8 +340,11 @@ def _collect(project, user, local):
         if changed:
             fields = _changed_fields(adr, snap.get("values") or {})
             detail = ("Campi modificati: " + ", ".join(fields)) if fields else "Modificata"
-            if adr.get("da_decision") != (snap.get("values") or {}).get("da_decision") and adr.get("da_decision"):
-                detail = f"Decisione della DA: {adr.get('da_decision')} · {detail}"
+            before = snap.get("values") or {}
+            if adr.get("status") in CLOSED_DECISIONS and adr.get("status") != before.get("status"):
+                detail = f"Decisione della DA: {adr.get('status')} · {detail}"
+            elif has_da_notes(adr) and adr.get("da_notes") != before.get("da_notes"):
+                detail = f"Osservazioni della DA · {detail}"
             if not scopes:
                 detail += " · non riguarda più i domini del tuo team"
         else:
@@ -371,6 +374,10 @@ def _collect(project, user, local):
         decision = decision_of(adr)
         if not decision:
             continue
+        for seen_before in (decisions, base):  # seen by a version up to 0.21, as «Esito della decisione DA»
+            legacy = LEGACY_DECISIONS.get(seen_before.get(adr.uuid))
+            if legacy is not None and (legacy == decision or legacy == NOTES and decision.startswith(NOTES)):
+                seen_before[adr.uuid] = decision
         if first_time:  # the decisions already there when this PC first works them out: seen
             decisions[adr.uuid] = base[adr.uuid] = decision
             continue
@@ -383,9 +390,11 @@ def _collect(project, user, local):
         new = decisions.get(adr.uuid) != decision
         reverts = adr.get("approval_reverts") or []
         said = (f"La DA ha annullato l'approvazione: {reverts[-1].get('reason') or 'nessun motivo indicato'}"
-                if decision.startswith(REVERTED) and reverts else f"Decisione della DA: {decision}")
+                if decision.startswith(REVERTED) and reverts else decision if decision.startswith(NOTES)
+                else f"Decisione della DA: {decision}")
         result.append(Notification(key, DECISION, adr.uuid, _title(adr),
-                                   said + (f" · {adr.get('status')}" if adr.get("status") else ""),
+                                   said + (f" · {adr.get('status')}" if adr.get("status") not in (None, decision)
+                                           else ""),
                                    noticed_at(f"{key}:{decision}"), new or key in forced,
                                    scopes=frozenset({TEAM, PERSONAL} if personal else {TEAM}),
                                    opened=not new and key not in forced,
@@ -398,13 +407,24 @@ def _collect(project, user, local):
     return sorted(result, key=lambda n: (not n.unread, n.event == MESSAGE))
 
 
+NOTES = "Osservazioni della DA"  # the decision told while the ADR is open: the DA commented it
+# The outcomes seen by the versions up to 0.21 (see schema.DA_DECISIONS): the decision they are now.
+LEGACY_DECISIONS = {"Accolta": "Decisa", "Accolta con modifiche": "Decisa", "Respinta": "Respinta",
+                    "Commenti DA": NOTES}
+
+
 def decision_of(adr):
-    """The decision of the DA on the ADR to tell: its outcome, or the approval cancelled (with when), or None."""
-    decision = adr.get("da_decision")
+    """The decision of the DA on the ADR to tell: decided or rejected, or the approval cancelled (with when), or its
+    observations while open (with their start, so that a change is told again), or None."""
+    if adr.get("status") in CLOSED_DECISIONS:
+        return adr.get("status")
     reverts = adr.get("approval_reverts") or []
-    if not decision and reverts and adr.get("status") in OPEN:
+    if reverts and adr.get("status") in OPEN:
         return f"{REVERTED} ({reverts[-1].get('date') or ''})"
-    return decision
+    if has_da_notes(adr) and adr.get("status") in OPEN:
+        text = " ".join(str(adr.get("da_notes")).split())
+        return f"{NOTES}: {text if len(text) <= 80 else text[:80].rstrip() + '…'}"
+    return None
 
 
 def _asked(project, who, state, forced, noticed_at):
@@ -469,8 +489,11 @@ def _messages(project, who, local, opened=frozenset()):
             concerned = (subject.get("proposer") in who.teams or who.roles(subject) or who.as_da(subject)
                          or personal)
         else:  # a request for clarification: to their teams, or about a clause of a domain they are a referent of
-            personal = who.referent_of_clause(model.get(subject.get("clause") or ""))
-            concerned = subject.get("recipient") in who.teams or personal
+            # The team that asked too, and the member who asked (personally).
+            personal = who.referent_of_clause(model.get(subject.get("clause") or "")) or bool(
+                who.me and who.me in (person_key(subject.get("requester_member") or ""),
+                                      person_key(subject.get("recipient_member") or "")))
+            concerned = subject.get("recipient") in who.teams or subject.get("requester") in who.teams or personal
         personal = personal or uuid in wrote
         tagged = {m.uuid: mentions.tags_user(model, m.get("text") or "", user) for m in messages
                   if not m.get("deleted") and mentions.TAG.search(m.get("text") or "")}
@@ -488,17 +511,28 @@ def _messages(project, who, local, opened=frozenset()):
             how = tagged.get(m.uuid)
             if not concerned and uuid not in wrote and not how:
                 continue
-            scopes = frozenset({MESSAGES, PERSONAL} if personal or how == "personal" else {MESSAGES})
+            scopes = {MESSAGES, PERSONAL} if personal or how == "personal" else {MESSAGES}
             text = " ".join((m.get("text") or "").split())
             start = text if len(text) <= 120 else text[:120] + "…"
-            said = (f"Parere ({m.get('stance')}) di" if m.get("stance") else "Messaggio di") + \
-                f" {m.get('author') or 'un membro'}" + \
-                (" · ti ha menzionato" if how == "personal" else " · ha menzionato il tuo team" if how else "")
+            reopen = m.get("reopen")
+            if reopen == "Richiesta":  # a team asks to reopen the decision: the DA answers (see model.reopening)
+                said = f"Richiesta di riapertura di {m.get('author') or 'un membro'}"
+                if who.is_da:
+                    scopes.add(DA)
+            elif reopen in ("Accettata", "Respinta"):
+                said = f"{m.get('author') or 'La Design Authority'} ha " \
+                       f"{'accettato' if reopen == 'Accettata' else 'respinto'} la riapertura"
+            else:
+                said = (f"Parere ({m.get('stance')}) di" if m.get("stance") else "Messaggio di") + \
+                    f" {m.get('author') or 'un membro'}"
+            said += " · ti ha menzionato" if how == "personal" else " · ha menzionato il tuo team" if how else ""
+            scopes = frozenset(scopes)
             result.append(Notification(f"msg:{m.uuid}", MESSAGE, uuid, title,
                                        f"{said}: {start}",
                                        m.get("posted") or "", m.uuid not in seen, m.uuid,
                                        scopes=scopes, opened=m.uuid in seen,
-                                       ident=ident, name=name, kind="Menzione (messaggio)" if how else kind,
+                                       ident=ident, name=name,
+                                       kind="Riapertura (ADR)" if reopen else "Menzione (messaggio)" if how else kind,
                                        target=f"msg:{m.uuid}"))
     return result
 
@@ -534,7 +568,7 @@ def mark_read(project, user, notification):
         return None
     adr = project.model.get(notification.subject)
     if notification.event == DECISION:  # the decision now is the one seen
-        state["decisions"] = {**(state["decisions"] or {}), notification.subject: adr.get("da_decision")
+        state["decisions"] = {**(state["decisions"] or {}), notification.subject: decision_of(adr)
                               if adr is not None else None}
         _save_state(project, user, state)
         return None

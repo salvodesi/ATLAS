@@ -8,7 +8,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from arcadia_tool.model.element import natural_key
 
-CLOSED = ("Decisa", "Superata")
+CLOSED = ("Decisa", "Respinta", "Superata")
 COLUMNS = (("ID", 14), ("Descrizione", 70), ("Team proponente", 34), ("Stato", 16))
 DARK, LIGHT, LINE, MUTED = "1F3864", "D9E2F3", "8EA9DB", "7F7F7F"
 

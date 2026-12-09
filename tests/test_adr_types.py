@@ -256,7 +256,7 @@ def test_the_deletion_of_a_domain_has_only_the_domain_the_motivation_and_the_obs
     assert adr_defaults(p.model, ADR_DELETE_DOMAIN, d1)["deleted_domain"] == d1.uuid
     assert type_fields(ADR_DELETE_DOMAIN) == []
     assert [f.label for f in common_fields(ADR_DELETE_DOMAIN)] == ["Dominio interessato", "Motivazione",
-                                                                    "Esito della decisione DA", "Osservazioni DA"]
+                                                                    "Osservazioni DA"]
     adr = p.new_element("adr", title="Eliminare DF01", **adr_defaults(p.model, ADR_DELETE_DOMAIN, d1))
     editor = ElementEditor()
     editor.edit(p, adr, editing=True)
@@ -301,7 +301,7 @@ def test_the_date_of_the_decision_is_set_by_the_tool(app, tmp_path):
         assert adr.get("decision_date") is None
     from arcadia_tool.model.adr import can_approve
     assert KINDS_BY_NAME["adr"].field("status").options == ("Proposta", "In revisione DA", "Richiesta feedback",
-                                                              "Revisionato DA", "Decisa", "Superata")
+                                                              "Revisionato DA", "Decisa", "Respinta", "Superata")
     assert all(can_approve(Element("adr", values={"adr_type": ADR_NEW_DOMAIN, "status": s}))
                for s in ("In revisione DA", "Revisionato DA"))
     assert decision_date_of(Element("adr", values={"status": "Decisa"}), today=date(2026, 1, 2)) == "02/01/2026"
@@ -345,7 +345,7 @@ def test_the_merge_of_domains_shows_the_srs_items_of_the_domains_merged(app, tmp
     assert {"merged_domains", "proposed_domain", "kept_domain", "mission_proposed", "merged_srs_items",
             "team_proposed"} == names
     assert KINDS_BY_NAME["adr"].field("proposed_domain").label == "Nome del dominio risultante"
-    assert [f.name for f in common_fields(ADR_MERGE_DOMAINS)] == ["da_decision", "da_notes"]  # no description, options or SRS items chosen by hand
+    assert [f.name for f in common_fields(ADR_MERGE_DOMAINS)] == ["da_notes"]  # no description, options or SRS items chosen by hand
     adr = p.new_element("adr", title="Fondere i dati", merged_domains=[d1.uuid, d2.uuid],
                         **adr_defaults(p.model, ADR_MERGE_DOMAINS))
     assert merged_srs_items(p.model, adr) == [s1.uuid, s2.uuid]  # principal or contributing, in order
@@ -380,7 +380,7 @@ def test_the_split_of_a_domain_is_the_dual_of_the_merge(app, tmp_path):
     columns = [c.label for c in KINDS_BY_NAME["adr"].field("new_domains").columns]
     assert columns == ["Nome del dominio risultante", "Missione proposta", "Team proposto",
                        "Mantiene l'ID"]  # the names only: the IDs by the tool
-    assert [f.name for f in common_fields(ADR_SPLIT_DOMAIN)] == ["da_decision", "da_notes"]  # no description, options or SRS items chosen by hand
+    assert [f.name for f in common_fields(ADR_SPLIT_DOMAIN)] == ["da_notes"]  # no description, options or SRS items chosen by hand
     values = adr_defaults(p.model, ADR_SPLIT_DOMAIN, d1)
     assert values["split_domain"] == d1.uuid
     adr = p.new_element("adr", title="Scindere i dati", **values)
@@ -423,7 +423,7 @@ def test_the_reallocation_of_a_section_shows_its_domains_now_and_those_proposed(
                                                           "primary_proposed", "contributors_proposed",
                                                           "realloc_reason"]
     # No description, options, relations: only the decision of the DA.
-    assert [f.name for f in common_fields(ADR_SECTION)] == ["da_decision", "da_notes"]
+    assert [f.name for f in common_fields(ADR_SECTION)] == ["da_notes"]
     assert srs_trace.ITEMS_DIALOGS["realloc_item"] is srs_trace.TraceReallocItemsDialog  # chosen with ticks
     adr = p.new_element("adr", title="Spostare 3.14.4", **adr_defaults(p.model, ADR_SECTION, section))
     editor = ElementEditor()
@@ -552,9 +552,9 @@ def test_the_decision_of_the_da_is_changed_only_by_its_members(app, tmp_path):
     p = Project.create(tmp_path / "p", "Prova")
     p.new_element("team", id="T0", name="Design Authority", design_authority=True,
                   members=[{"name": "Dora Rossi", "account": "0" * 32}])
-    reason = edit_denied(p.model, None, "adr", "da_decision")
+    reason = edit_denied(p.model, None, "adr", "da_notes")
     assert reason and "decidere sulle ADR" in reason
-    assert edit_denied(p.model, None, "adr", "da_notes") and edit_denied(p.model, None, "adr", "realloc_reason") is None
+    assert edit_denied(p.model, None, "adr", "realloc_reason") is None
     p.close()
 
 
@@ -578,8 +578,8 @@ def test_the_sheets_of_domains_and_functions_list_their_adr_and_create_one(app, 
                            deleted_domain=d1.uuid)  # names the domain
     realloc = p.new_element("adr", title="Spostare 3.11.6.3", adr_type=ADR_SECTION, status="Decisa",
                             realloc_item=[clause.uuid], primary_proposed=d2.uuid)  # its domain read from the clause
-    move = p.new_element("adr", title="Spostare la funzione", adr_type=ADR_FUNCTION, status="Revisionato DA",
-                         function=sf.uuid, to_domain=d2.uuid, da_decision="Respinta")
+    move = p.new_element("adr", title="Spostare la funzione", adr_type=ADR_FUNCTION, status="Respinta",
+                         function=sf.uuid, to_domain=d2.uuid, da_notes="Il dominio resta quello")
     old = p.new_element("adr", title="Collegata a mano", adr_type=ADR_OTHER, status="Superata")
     d1.set("adrs", [old.uuid])  # «Decisioni collegate» of earlier versions
     p.update(d1)
@@ -591,10 +591,9 @@ def test_the_sheets_of_domains_and_functions_list_their_adr_and_create_one(app, 
         ("Collegata a mano", "Superata")]
     assert [a.uuid for a in related_adrs(p.model, sf)] == [move.uuid]
     from arcadia_tool.model.element import Element
-    from arcadia_tool.model.schema import DA_DECISIONS
     from arcadia_tool.ui.theme import status_colors
-    assert DA_DECISIONS[0] == "Commenti DA" and status_colors("Commenti DA")[0] == "#92400E"
-    assert outcome(Element("adr", values={"status": "Revisionato DA", "da_decision": "Commenti DA"})) == "Attiva"
+    assert status_colors("Respinta")[0] == "#B42318"
+    assert outcome(Element("adr", values={"status": "Revisionato DA", "da_notes": "Da rivedere"})) == "Attiva"
     assert {a.uuid for a in related_adrs(p.model, d2)} >= {realloc.uuid, move.uuid}  # the domain proposed
     assert not list(sa2_new_without_adr(Context(p.model)))  # the function has its ADR (the move)
 
@@ -605,14 +604,15 @@ def test_the_sheets_of_domains_and_functions_list_their_adr_and_create_one(app, 
     assert "adrs" not in editor.widgets and "related_adrs" in editor.widgets  # a table instead of the links
     table = editor.adrs_table
     assert [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())] == [
-        "ID", "Titolo", "Tipo", "Stato", "Decisione DA"]  # no «Esito»
+        "ID", "Titolo", "Tipo", "Stato", "Osservazioni DA"]  # no «Esito»
     from PySide6.QtWidgets import QTabWidget
     tabs = editor.widget().findChild(QTabWidget, "srsTabs")  # a domain: its ADR in the last tab of «Tracciabilità»
     assert tabs.tabText(tabs.count() - 1) == f"ADR ({table.rowCount()})"
     assert tabs.widget(tabs.count() - 1).isAncestorOf(table)
     assert [table.item(r, 1).text() for r in range(table.rowCount())] == [
         "Eliminare DF01", "Spostare 3.11.6.3", "Spostare la funzione", "Collegata a mano"]
-    assert table.item(2, 4).text() == "Respinta" and "1 attiva" in editor.adrs_empty.text()
+    assert table.item(2, 3).text() == "Respinta" and "1 attiva" in editor.adrs_empty.text()
+    assert [table.item(r, 4).text() for r in range(table.rowCount())] == ["", "", "Sì", ""]  # the DA commented it
     opened = []
     editor.open_requested.disconnect()
     editor.open_requested.connect(opened.append)
@@ -671,7 +671,7 @@ def test_the_move_of_a_function_shows_its_domain_now_and_the_one_proposed(app, t
     sf = p.new_element("system_function", name="Determinare la velocità", domain=d1.uuid)
     assert [f.name for f in type_fields(ADR_FUNCTION)] == ["function", "function_domain", "to_domain",
                                                            "move_reason"]
-    assert [f.name for f in common_fields(ADR_FUNCTION)] == ["da_decision", "da_notes"]
+    assert [f.name for f in common_fields(ADR_FUNCTION)] == ["da_notes"]
     adr = p.new_element("adr", title="Spostare la velocità", **adr_defaults(p.model, ADR_FUNCTION, sf))
     editor = ElementEditor()
     editor.edit(p, adr, editing=True)
@@ -697,7 +697,7 @@ def test_the_owner_of_an_information_shows_who_produces_it_now(app, tmp_path):
     p.new_element("functional_exchange", name="v", source=sf1.uuid, target=sf2.uuid, exchange_item=ei.uuid)
     assert [f.name for f in type_fields(ADR_OWNER)] == ["exchange_item", "item_producers", "candidate_producers",
                                                         "chosen_producer", "evidence_chains", "owner_reason"]
-    assert [f.name for f in common_fields(ADR_OWNER)] == ["da_decision", "da_notes"]
+    assert [f.name for f in common_fields(ADR_OWNER)] == ["da_notes"]
     adr = p.new_element("adr", title="Chi produce la velocità", **adr_defaults(p.model, ADR_OWNER, ei))
     editor = ElementEditor()
     editor.edit(p, adr, editing=True)
@@ -719,7 +719,7 @@ def test_a_choice_left_to_the_implementation_has_its_item_the_choice_and_the_mot
     clause = p.new_element("requirement", id="3.13.9.2", item_type="Clausola", primary_domain=d1.uuid)
     assert [f.name for f in type_fields(ADR_IMPLEMENTATION)] == ["impl_item", "impl_domain", "open_choice",
                                                                  "adopted_choice", "test_case", "impl_reason"]
-    assert [f.name for f in common_fields(ADR_IMPLEMENTATION)] == ["da_decision", "da_notes"]
+    assert [f.name for f in common_fields(ADR_IMPLEMENTATION)] == ["da_notes"]
     assert srs_trace.ITEM_DIALOGS["impl_item"] is srs_trace.TraceImplItemDialog  # chosen with ticks
     values = adr_defaults(p.model, ADR_IMPLEMENTATION, clause)
     assert values == {"adr_type": ADR_IMPLEMENTATION, "status": "Proposta", "impl_item": clause.uuid}
@@ -741,7 +741,7 @@ def test_a_product_option_shows_the_domain_of_its_function(app, tmp_path):
     sf = p.new_element("system_function", name="Gestire il modo LS", domain=d1.uuid)
     assert [f.name for f in type_fields(ADR_PRODUCT_OPTION)] == ["function", "function_domain", "modes",
                                                                  "product_choice", "parameter", "option_reason"]
-    assert [f.name for f in common_fields(ADR_PRODUCT_OPTION)] == ["da_decision", "da_notes"]
+    assert [f.name for f in common_fields(ADR_PRODUCT_OPTION)] == ["da_notes"]
     adr = p.new_element("adr", title="Modo LS", **adr_defaults(p.model, ADR_PRODUCT_OPTION, sf))
     editor = ElementEditor()
     editor.edit(p, adr, editing=True)

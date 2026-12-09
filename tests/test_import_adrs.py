@@ -4,7 +4,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from arcadia_tool.model.schema import ADR_SECTION, ADR_TYPE_LABELS, BOOL, ENUM, MULTIENUM, REF, STR, TABLE, TEXT
+from arcadia_tool.model.schema import ADR_SECTION, ADR_TYPE_LABELS, BOOL, KINDS_BY_NAME, ENUM, MULTIENUM, REF, STR, TABLE, TEXT
 from arcadia_tool.storage.adr_sheets import (DUPLICATE, INVALID, NEW, PRESENT, create_adrs, plan_adrs,
                                              read_adr_sheets)
 from arcadia_tool.storage.project import Project
@@ -203,7 +203,10 @@ def test_every_template_of_the_types_is_read_back_as_generated(tmp_path):
     planned = plan_adrs(p.model, sheets)
     for x in planned:
         assert x.outcome == NEW and not x.warnings, (x.ident, x.warnings)
-        expected = {k: v for k, v in written[x.ident].items() if k not in ("id", "decision_date")}
+        # Not in the templates: the identifier, the date, what the tool writes itself (e.g. where a function moved
+        # comes from).
+        by_tool = {f.name for f in KINDS_BY_NAME["adr"].fields if f.by_tool}
+        expected = {k: v for k, v in written[x.ident].items() if k not in ("id", "decision_date", *by_tool)}
         assert x.values == expected, x.adr_type
 
 

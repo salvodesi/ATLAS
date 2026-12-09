@@ -35,9 +35,9 @@ def build(tmp_path):
 
 
 def adr(p, items, primary=None, **values):
-    return p.new_element("adr", title="Spostamento", adr_type=ADR_SECTION, status="Proposta",
-                         realloc_item=[i.uuid for i in items], primary_proposed=primary.uuid if primary else None,
-                         **values)
+    return p.new_element("adr", **{"title": "Spostamento", "adr_type": ADR_SECTION, "status": "Proposta",
+                                    "realloc_item": [i.uuid for i in items],
+                                    "primary_proposed": primary.uuid if primary else None, **values})
 
 
 def findings(p, code):
@@ -55,7 +55,7 @@ def test_a_clause_passes_to_a_domain_without_its_section(tmp_path):
     assert principal_of(p.model, e["item"]) == e["df4"].uuid
     assert e["section"].get("primary_domain") == e["df1"].uuid  # the section does not change
     assert principal_of(p.model, e["other"]) == e["df1"].uuid
-    assert decision.get("status") == "Decisa" and decision.get("da_decision") == "Accolta"
+    assert decision.get("status") == "Decisa"
     assert decision.get("decision_date") and not can_approve(decision)
 
 
@@ -152,7 +152,7 @@ def test_the_proposed_contributors_are_written(tmp_path):
 def test_what_cannot_be_approved(tmp_path):
     p, e = build(tmp_path)
     assert any("dominio principale proposto" in t for t in reallocation_problems(p.model, adr(p, [e["clause"]])))
-    assert not can_approve(adr(p, [e["clause"]], e["df4"], da_decision="Respinta"))
+    assert not can_approve(adr(p, [e["clause"]], e["df4"], status="Respinta"))
     excluded = e["other"]
     excluded.set("excluded_domains", [e["df4"].uuid])
     assert any("esclusa" in t for t in reallocation_problems(p.model, adr(p, [excluded], e["df4"])))
@@ -311,7 +311,7 @@ def test_a_reopened_reallocation_gives_the_clause_back_to_its_section(tmp_path):
     assert not e["clause"].get("primary_domain") and not e["clause"].get("contributing_domains")  # as before
     assert principal_of(p.model, e["clause"]) == e["df1"].uuid
     assert not decision.get("realloc_applied") and not decision.get("realloc_before")
-    assert not decision.get("da_decision") and not decision.get("decision_date") and outcome(decision) != "Approvata"
+    assert not decision.get("decision_date") and outcome(decision) != "Approvata"
     assert can_approve(decision)  # to approve again
     approve_reallocation(p, decision)
     assert e["clause"].get("primary_domain") == e["df4"].uuid

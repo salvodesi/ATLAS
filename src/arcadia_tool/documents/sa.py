@@ -3,7 +3,7 @@ italics and an example row) or filled in from the model (a domain, a chain, or t
 fields are those of the sheets of ATLAS (model.schema), so that template, sheet and document stay the same."""
 from dataclasses import dataclass, field as dataclass_field
 
-from arcadia_tool.model.adr import outcome, principal_of, related_adrs, section_of
+from arcadia_tool.model.adr import has_da_notes, outcome, principal_of, related_adrs, section_of
 from arcadia_tool.model.chains import STEP_COMPUTED, chain_domains, exchange_nature, used_exchange_rows
 from arcadia_tool.model.schema import (B5_QUESTIONS, B6_SCHEMES, EI_TYPES, INTERNAL, KINDS_BY_NAME, NATURES,
                                        SHEET_STATES)
@@ -101,12 +101,12 @@ def _f(kind, name):
 # --- SA-1 ----------------------------------------------------------------------------------------------------------
 
 ADR_COLUMNS = [("Esito", 1, ()), ("ID", 1, ()), ("Titolo", 2, ()), ("Tipo", 1, ()), ("Stato", 1, ()),
-               ("Decisione DA", 1, ())]
+               ("Osservazioni DA", 1, ())]
 
 
 def adr_rows(model, element):
     return [[outcome(a), a.get("id") or "", a.get("title") or "", a.get("adr_type") or "", a.get("status") or "",
-             a.get("da_decision") or ""] for a in related_adrs(model, element)]
+             "Sì" if has_da_notes(a) else ""] for a in related_adrs(model, element)]
 
 
 def _domain_data(model, domain):

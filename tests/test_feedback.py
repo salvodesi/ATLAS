@@ -154,13 +154,14 @@ def test_the_approval_cancelled_puts_back_the_model_and_is_told(tmp_path):
     adr.set("status", "In revisione DA")
     p.update(adr, previous)
     assert not e["clause"].get("primary_domain")  # back to its section
-    assert outcome(adr) == "Attiva" and not adr.get("da_decision") and not revertible(adr)
+    assert outcome(adr) == "Attiva" and not revertible(adr)
     assert adr.get("approval_reverts")[0]["reason"] == "Parere contrario del team FBK"
-    assert adr.get("approval_reverts")[0]["decision"] == "Accolta"
+    assert adr.get("approval_reverts")[0]["decision"] == "Decisa"
     told = [x for x in n.collect(p, luca) if x.event == n.DECISION and x.unread]
     assert [x.detail for x in told] == ["La DA ha annullato l'approvazione: Parere contrario del team FBK · "
                                         "In revisione DA"]
-    assert not revertible(p.new_element("adr", adr_type=ADR_NEW_DOMAIN, status="Decisa", da_decision="Accolta"))
+    # A new domain too (since 0.22.0: its sections go back, the domain created is deleted if unused).
+    assert revertible(p.new_element("adr", adr_type=ADR_NEW_DOMAIN, status="Decisa"))
     p.close()
 
 

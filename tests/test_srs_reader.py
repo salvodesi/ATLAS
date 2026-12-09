@@ -413,7 +413,7 @@ def test_the_adr_not_yet_approved_about_an_item_are_badges_of_its_row(app, tmp_p
     review = p.new_element("adr", id="ADR-003", title="Altro", adr_type=ADR_OTHER, status="In revisione DA",
                            srs_items=[e["r2"].uuid, e["a"].uuid])
     p.new_element("adr", id="ADR-020", adr_type=ADR_OTHER, status="Decisa", srs_items=[e["r10"].uuid])
-    p.new_element("adr", id="ADR-021", adr_type=ADR_EXCLUSION, status="Proposta", da_decision="Respinta",
+    p.new_element("adr", id="ADR-021", adr_type=ADR_EXCLUSION, status="Respinta",
                   excluded_item=[e["r10"].uuid])
     window = MainWindow()
     window.resize(1400, 900)
@@ -457,9 +457,9 @@ def test_the_list_to_show_the_items_with_an_adr_in_a_state(app, tmp_path):
     p, e = build(tmp_path)
     p.new_element("adr", id="ADR-001", adr_type=ADR_OTHER, status="Proposta", srs_items=[e["r2"].uuid])
     p.new_element("adr", id="ADR-002", adr_type=ADR_SECTION, status="Revisionato DA", realloc_item=[e["sec"].uuid])
-    p.new_element("adr", id="ADR-004", adr_type=ADR_OTHER, status="Revisionato DA", da_decision="Commenti DA",
+    p.new_element("adr", id="ADR-004", adr_type=ADR_OTHER, status="Revisionato DA", da_notes="Da precisare",
                   srs_items=[e["t"].uuid])
-    p.new_element("adr", id="ADR-005", adr_type=ADR_OTHER, status="Decisa", da_decision="Accolta con modifiche",
+    p.new_element("adr", id="ADR-005", adr_type=ADR_OTHER, status="Decisa", da_notes="Con queste modifiche",
                   srs_items=[e["d"].uuid])  # approved: in no state of the list
     decided = p.new_element("adr", id="ADR-003", adr_type=ADR_OTHER, status="Decisa", srs_items=[e["var"].uuid])
     window = MainWindow()
@@ -472,15 +472,13 @@ def test_the_list_to_show_the_items_with_an_adr_in_a_state(app, tmp_path):
     combo = reader.adr_view
     shown = lambda: [x.get("id") for x in reader.model.elements]
     assert [combo.itemText(i) for i in range(combo.count())] == [
-        "Tutte", "Proposta (1)", "In revisione DA (0)", "Richiesta feedback (0)", "Revisionato DA (1)", "Commenti DA (1)",
-        "Superata (0)"]  # not «Accolta» nor «Accolta con modifiche», nor «Respinta»
+        "Tutte", "Proposta (1)", "In revisione DA (0)", "Richiesta feedback (0)", "Revisionato DA (2)",
+        "Superata (0)"]  # not «Decisa», nor «Respinta»
     assert combo.currentData() is None and "3.14.4.3" in shown()  # «Tutte»: every item
     combo.setCurrentIndex(combo.findData("Proposta"))
     assert shown() == ["3.14", "3.14.4", "3.14.4.2"]
     combo.setCurrentIndex(combo.findData("Revisionato DA"))
-    assert shown() == ["3.14", "3.14.4"]  # the section, with an ADR of its own
-    combo.setCurrentIndex(combo.findData("Commenti DA"))
-    assert shown() == ["3.14", "3.14.4", "3.14.4.4"]
+    assert shown() == ["3.14", "3.14.4", "3.14.4.4"]  # the section, with an ADR of its own, and a clause
     combo.setCurrentIndex(combo.findData("Proposta"))
     previous = decided.copy()
     decided.set("status", "Proposta")  # back to proposed: its item comes in
